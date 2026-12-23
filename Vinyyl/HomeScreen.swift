@@ -3,6 +3,8 @@ import SwiftUI
 /// The main screen, from top to bottom:
 /// header, albums, record and player, shelves, and the floating bar.
 struct HomeScreen: View {
+    /// Remembered between launches.
+    @AppStorage("albumLayout") private var layout = AlbumLayout.shelf
     @State private var album = SampleData.albums[0]
     @State private var isPlaying = false
 
@@ -10,8 +12,13 @@ struct HomeScreen: View {
         ScrollView {
             VStack(spacing: 0) {
                 VStack(spacing: Spacing.xl) {
-                    HomeHeader()
-                    AlbumPager(pages: SampleData.pages, selection: $album)
+                    HomeHeader(layout: $layout)
+                    switch layout {
+                    case .shelf:
+                        RecordShelf(albums: SampleData.albums, selection: $album)
+                    case .grid:
+                        AlbumPager(pages: SampleData.pages, selection: $album)
+                    }
                 }
                 .padding(.bottom, Spacing.xxl)
                 .background { BackgroundRings() }
@@ -29,23 +36,33 @@ struct HomeScreen: View {
     }
 }
 
+/// The two ways to look at your albums.
+enum AlbumLayout: String {
+    case shelf
+    case grid
+}
+
 private struct HomeHeader: View {
+    @Binding var layout: AlbumLayout
+
     var body: some View {
         HStack {
             Text("Vinyyl")
                 .style(.header)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            // Not connected yet.
-            Button {} label: {
-                Image(systemName: "square.grid.2x2")
+            Button {
+                withAnimation { layout = layout == .shelf ? .grid : .shelf }
+            } label: {
+                // Shows the layout you switch to.
+                Image(systemName: layout == .shelf ? "square.grid.2x2" : "books.vertical")
                     .font(.subheadline)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
             .glassBackground(in: Circle())
-            .accessibilityLabel("Change layout")
+            .accessibilityLabel(layout == .shelf ? "Show albums as a grid" : "Show albums as a shelf")
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .padding(.horizontal, Spacing.xl)

@@ -1,0 +1,114 @@
+import SwiftUI
+
+/// The maths behind the record shelf: where each record stands, how it looks
+/// from the middle of the screen, and which record a tap lands on.
+///
+/// Change the numbers at the top to adjust the look.
+struct ShelfGeometry: Equatable {
+    /// The width of the screen area the shelf fills.
+    let width: CGFloat
+
+    /// Height of a record, as a share of the width.
+    static let heightShare: CGFloat = 0.72
+
+    /// Height (and depth) of a record.
+    var side: CGFloat { width * Self.heightShare }
+    /// Distance between two records.
+    var spacing: CGFloat { width * 0.175 }
+    /// Thickness of a record.
+    var thickness: CGFloat { width * 0.034 }
+    /// How far away your eyes are. Smaller makes the depth stronger.
+    var eyeDistance: CGFloat { width * 0.78 }
+    /// Size of a pulled-out record compared to one on the shelf.
+    let openScale: CGFloat = 0.78
+
+    enum Face {
+        case spine
+        case right // Seen on records left of the middle, and when pulled out.
+        case left  // Seen on records right of the middle.
+    }
+
+    /// Where a record stands, measured from the middle of the shelf.
+    func position(of index: Int, scroll: CGFloat, opened: Int?) -> CGFloat {
+        guard let opened else { return (CGFloat(index) - scroll) * spacing }
+        // The pulled-out record moves to the middle and the others make room.
+        let distance = CGFloat(index - opened) * spacing
+        return distance + CGFloat((index - opened).signum()) * spacing
+    }
+
+    /// Places a flat face in 3D, then flattens it the way your eye would see it.
+    /// `openness` goes from 0 (on the shelf) to 1 (pulled out, facing you).
+    func transform(face: Face, x: CGFloat, openness: CGFloat) -> ProjectionTransform? {
+        let angle = openness * .pi / 2
+        let sine = sin(angle), cosine = cos(angle)
+        let half = thickness / 2
+        let scale = 1 - (1 - openScale) * openness
+        let centerX = x - openness * side * openScale / 2
+
+        // Where the face's left edge starts (x, z) and which way it runs.
+        let start: (x: CGFloat, z: CGFloat)
+        let run: (x: CGFloat, z: CGFloat)
+        switch face {
+        case .spine:
+            start = (-half * cosine, -half * sine)
+            run = (cosine, sine)
+        case .right:
+            start = (half * cosine, half * sine)
+            run = (sine, -cosine)
+        case .left:
+            start = (-half * cosine + side * sine, -half * sine - side * cosine)
+            run = (-sine, cosine)
+        }
+
+        let originX = centerX + scale * start.x
+        let runX = scale * run.x
+        // Things further back (smaller z) are divided by a bigger number, so they shrink.
+        let originW = 1 - start.z / eyeDistance
+        let runW = -run.z / eyeDistance
+
+        // Skip faces that point away from you.
+        guard runX * originW - originX * runW > 0.0001 else { return nil }
+
+        let middleX = width / 2
+        let middleY = side / 2
+        var result = ProjectionTransform()
+        result.m11 = runX + middleX * runW
+        result.m12 = middleY * runW
+        result.m13 = runW
+        result.m21 = 0
+        result.m22 = scale
+        result.m23 = 0
+        result.m31 = originX + middleX * originW
+        result.m32 = -scale * side / 2 + middleY * originW
+        result.m33 = originW
+        return result
+    }
+
+    /// The record under a tap, or nil for an empty gap.
+    func record(at point: CGPoint, scroll: CGFloat, opened: Int?, count: Int) -> Int? {
+        let x = point.x - width / 2
+        if let opened, abs(x) <= side * openScale / 2 {
+            return opened
+        }
+
+        // Records nearer the middle stand in front, so check those first.
+        let nearest = (0..<count)
+            .filter { $0 != opened }
+            .map { (index: $0, x: position(of: $0, scroll: scroll, opened: opened)) }
+            .sorted { abs($0.x) < abs($1.x) }
+        let shrink = eyeDistance / (eyeDistance + side)
+
+        for record in nearest {
+            let edges = [record.x - thickness / 2, record.x + thickness / 2]
+            let points = edges + edges.map { $0 * shrink }
+            if let low = points.min(), let high = points.max(), (low...high).contains(x) {
+                return record.index
+            }
+        }
+
+        // Spines in the middle are thin, so allow a near miss.
+        guard opened == nil, let closest = nearest.min(by: { abs($0.x - x) < abs($1.x - x) }),
+              abs(closest.x - x) <= 22 else { return nil }
+        return closest.index
+    }
+}

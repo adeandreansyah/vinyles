@@ -1,0 +1,202 @@
+import SwiftUI
+
+/// Records standing on a shelf, spine towards you. Swipe to browse,
+/// tap one to pull it out, and tap it again to put it on the turntable.
+struct RecordShelf: View {
+    let albums: [Album]
+    @Binding var selection: Album
+
+    /// Which record is in the middle. 2.5 means halfway between the third and fourth.
+    @State private var scroll: CGFloat = 0
+    @State private var opened: Int?
+    @State private var scrollPosition = ScrollPosition()
+    @State private var spacing: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Starts a few records in, so there are records on both sides.
+    private var firstIndex: Int { min(3, albums.count / 2) }
+
+    var body: some View {
+        VStack(spacing: Spacing.l) {
+            Color.clear
+                .aspectRatio(1 / ShelfGeometry.heightShare, contentMode: .fit)
+                .overlay {
+                    GeometryReader { proxy in
+                        shelf(ShelfGeometry(width: proxy.size.width))
+                    }
+                }
+            caption
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Albums")
+        .accessibilityValue(opened.map { "\(albums[$0].title), \(albums[$0].artist)" }
+                            ?? "No record pulled out")
+        .accessibilityHint("Swipe up or down to change record. Double tap to put it on the turntable.")
+        .accessibilityAdjustableAction { direction in
+            step(direction == .increment ? 1 : -1)
+        }
+        .accessibilityAction {
+            if let opened { tap(opened) } else { step(0) }
+        }
+    }
+
+    private func shelf(_ geometry: ShelfGeometry) -> some View {
+        // The real scrolling is done by an empty, invisible scroll view.
+        // The records are drawn on top and follow it.
+        ScrollView(.horizontal) {
+            Color.clear
+                .frame(width: geometry.width + CGFloat(albums.count - 1) * geometry.spacing,
+                       height: geometry.side)
+        }
+        .scrollIndicators(.hidden)
+        .scrollPosition($scrollPosition)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, offset in
+            guard geometry.spacing > 0 else { return }
+            scroll = offset / geometry.spacing
+        }
+        .onScrollPhaseChange { _, phase in
+            // Swiping puts a pulled-out record back.
+            if phase == .interacting, opened != nil { open(nil) }
+        }
+        .contentShape(.rect)
+        .onTapGesture { point in
+            tap(geometry.record(at: point, scroll: scroll, opened: opened, count: albums.count))
+        }
+        .overlay {
+            records(geometry)
+                .allowsHitTesting(false)
+        }
+        .onAppear {
+            spacing = geometry.spacing
+            scrollPosition.scrollTo(x: CGFloat(firstIndex) * spacing)
+        }
+    }
+
+    private func records(_ geometry: ShelfGeometry) -> some View {
+        ZStack(alignment: .topLeading) {
+            // Only draw records close enough to be seen.
+            ForEach(Array(albums.enumerated()).filter { abs(CGFloat($0.offset) - scroll) < 8 },
+                    id: \.element.id) { index, album in
+                let x = geometry.position(of: index, scroll: scroll, opened: opened)
+                Record(album: album, geometry: geometry, x: x, openness: opened == index ? 1 : 0)
+                    .zIndex(opened == index ? 1 : -Double(abs(x)))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var caption: some View {
+        // Both texts are always there, so the screen doesn't jump when one appears.
+        let album = albums[opened ?? 0]
+        return ZStack {
+            Text("Tap a record to pull it out")
+                .style(.caption)
+                .foregroundStyle(.secondary)
+                .opacity(opened == nil ? 1 : 0)
+            VStack(spacing: Spacing.xs) {
+                Text(album.title).style(.title)
+                Text(album.artist).style(.caption).foregroundStyle(.secondary)
+            }
+            .opacity(opened == nil ? 0 : 1)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Spacing.xl)
+    }
+
+    private func tap(_ index: Int?) {
+        if let index, index == opened {
+            selection = albums[index]
+            open(nil)
+        } else {
+            open(index)
+        }
+    }
+
+    private func open(_ index: Int?) {
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.15)) {
+            opened = index
+        }
+    }
+
+    /// Used by VoiceOver to move one record at a time.
+    private func step(_ amount: Int) {
+        let current = opened ?? Int(scroll.rounded())
+        let next = min(max(current + amount, 0), albums.count - 1)
+        // Keep the shelf near the record, so it is always drawn.
+        scrollPosition.scrollTo(x: CGFloat(next) * spacing)
+        open(next)
+    }
+}
+
+/// One record: a spine and a cover on each side.
+private struct Record: View {
+    let album: Album
+    let geometry: ShelfGeometry
+    let x: CGFloat
+    let openness: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            cover(shadowTowards: .leading)
+                .modifier(effect(.left))
+            cover(shadowTowards: .trailing)
+                .modifier(effect(.right))
+            spine
+                .modifier(effect(.spine))
+        }
+    }
+
+    private func effect(_ face: ShelfGeometry.Face) -> FaceEffect {
+        FaceEffect(geometry: geometry, face: face, x: x, openness: openness)
+    }
+
+    private func cover(shadowTowards back: UnitPoint) -> some View {
+        CoverArt(album: album)
+            .frame(width: geometry.side, height: geometry.side)
+            .overlay {
+                // Covers get darker towards the back of the shelf.
+                LinearGradient(colors: [.clear, .black.opacity(0.35)],
+                               startPoint: back == .leading ? .trailing : .leading,
+                               endPoint: back)
+                    .opacity(1 - openness)
+            }
+            .overlay { Rectangle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5) }
+    }
+
+    private var spine: some View {
+        Text(album.title)
+            .font(.custom("PlusJakartaSans-Bold", fixedSize: geometry.thickness * 0.68))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, Spacing.l)
+            .frame(width: geometry.side, height: geometry.thickness)
+            .background(album.colors.last ?? .gray)
+            .overlay(Color.black.opacity(0.15))
+            .rotationEffect(.degrees(90))
+            .frame(width: geometry.thickness, height: geometry.side)
+    }
+}
+
+/// Bends a flat face into place. SwiftUI animates `x` and `openness` for us.
+private struct FaceEffect: GeometryEffect {
+    let geometry: ShelfGeometry
+    let face: ShelfGeometry.Face
+    var x: CGFloat
+    var openness: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(x, openness) }
+        set { (x, openness) = (newValue.first, newValue.second) }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        geometry.transform(face: face, x: x, openness: openness)
+            // Faces pointing away from you are moved far off the screen.
+            ?? ProjectionTransform(CGAffineTransform(translationX: 100_000, y: 0))
+    }
+}
+
+#Preview {
+    @Previewable @State var album = SampleData.albums[0]
+    RecordShelf(albums: SampleData.albums, selection: $album)
+}
