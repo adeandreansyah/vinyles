@@ -3,16 +3,18 @@ final class ShelfTests: XCTestCase {
   let app = XCUIApplication()
   override func setUp() { continueAfterFailure = true; app.launch(); sleep(3) }
   var shelf: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Albums'")).firstMatch }
+  var area: CGRect { let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show albums'")).firstMatch.frame; return CGRect(x: 0, y: b.maxY + 24, width: app.frame.width, height: app.frame.width) }
   var value: String { shelf.value as? String ?? "nil" }
-  func tap(_ f: CGFloat, _ y: CGFloat = 0.36) { let r = shelf.frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.minX + r.width*f, dy: r.minY + r.width*y)).tap(); sleep(2) }
+  func tap(_ f: CGFloat, _ y: CGFloat = 0.36) { let r = area; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.minX + r.width*f, dy: r.minY + r.width*y)).tap(); sleep(2) }
   func pixel(_ img: CGImage, _ fx: CGFloat, _ fy: CGFloat) -> [Int] {
-    let r = shelf.frame, k = CGFloat(img.width)/app.frame.width
+    let r = area, k = CGFloat(img.width)/app.frame.width
     let x = Int((r.minX + r.width*fx)*k), y = Int((r.minY + r.width*fy)*k)
     var d = [UInt8](repeating: 0, count: 4)
     let c = CGContext(data: &d, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     c.draw(img, in: CGRect(x: -x, y: y - img.height + 1, width: img.width, height: img.height))
     return d.prefix(3).map(Int.init) }
   func testLook() {
+    let f = shelf.frame; XCTAssertTrue(f.minX > -2 && f.maxX < app.frame.width + 2 && abs(f.minY - area.minY) < 6, "frame \(f) area \(area)")
     let img = XCUIScreen.main.screenshot().image.cgImage!
     let white = { (p: [Int]) in p.allSatisfy { $0 > 225 } }
     func check(_ n: String, _ x: CGFloat, _ y: CGFloat, _ w: Bool) { let p = pixel(img, x/393, y/393); XCTAssertEqual(white(p), w, "\(n) \(p) frame \(shelf.frame)") }
@@ -29,7 +31,7 @@ final class ShelfTests: XCTestCase {
     tap(0.5); XCTAssertEqual(value, "No record pulled out")
     XCTAssertFalse(app.staticTexts["the cure, Olivia Rodrigo"].exists || app.staticTexts["the cure"].exists, "turntable changed")
     tap(0.5); XCTAssertEqual(value, "Album 4".isEmpty ? "" : "Cry Baby, Vince Staples")
-    let r = shelf.frame, o = app.coordinate(withNormalizedOffset: .zero)
+    let r = area, o = app.coordinate(withNormalizedOffset: .zero)
     let a = o.withOffset(CGVector(dx: r.midX+80, dy: r.minY+140)), b = o.withOffset(CGVector(dx: r.midX-57, dy: r.minY+140))
     a.press(forDuration: 0.05, thenDragTo: b, withVelocity: 200, thenHoldForDuration: 0.5); sleep(2)
     XCTAssertEqual(value, "No record pulled out", "swipe closes")

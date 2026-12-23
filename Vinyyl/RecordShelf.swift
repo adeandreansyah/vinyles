@@ -64,6 +64,7 @@ struct RecordShelf: View {
         }
         .overlay {
             records(geometry)
+                .clipped()
                 .allowsHitTesting(false)
         }
         .onAppear {
@@ -191,8 +192,10 @@ private struct FaceEffect: GeometryEffect {
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         geometry.transform(face: face, x: x, openness: openness)
-            // Faces pointing away from you are moved far off the screen.
-            ?? ProjectionTransform(CGAffineTransform(translationX: 100_000, y: 0))
+            // Faces pointing away from you shrink to a dot too small to see.
+            ?? ProjectionTransform(CGAffineTransform(translationX: geometry.width / 2,
+                                                     y: geometry.side / 2)
+                .scaledBy(x: 0.0001, y: 0.0001))
     }
 }
 
