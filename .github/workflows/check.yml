@@ -3,13 +3,15 @@ on: push
 permissions: {contents: read}
 jobs:
   build:
-    runs-on: macos-26
+    strategy: {fail-fast: false, matrix: {os: [macos-26, macos-15]}}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: |
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
           ruby ci/add.rb
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS
           ID=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           set +e
           xcodebuild test -project Vinyyl.xcodeproj -scheme CI -destination "id=$ID" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO > log 2>&1; R=$?
