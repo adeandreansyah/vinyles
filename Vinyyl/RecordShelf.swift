@@ -11,10 +11,16 @@ struct RecordShelf: View {
     @State private var opened: Int?
     @State private var scrollPosition = ScrollPosition()
     @State private var spacing: CGFloat = 0
+    @State private var isSwiping = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Starts a few records in, so there are records on both sides.
     private var firstIndex: Int { min(3, albums.count / 2) }
+
+    /// The record in the middle right now.
+    private var middleIndex: Int {
+        min(max(Int(scroll.rounded()), 0), albums.count - 1)
+    }
 
     var body: some View {
         VStack(spacing: Spacing.l) {
@@ -27,6 +33,15 @@ struct RecordShelf: View {
                 }
             caption
         }
+        // Small taps you can feel: one as each record passes the middle,
+        // one when a record comes out, and a firmer one when it lands.
+        .sensoryFeedback(trigger: middleIndex) { _, _ in
+            isSwiping ? .selection : nil
+        }
+        .sensoryFeedback(trigger: opened) { _, new in
+            new == nil ? nil : .impact(weight: .light)
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: selection)
         // VoiceOver can't outline records drawn in 3D, so it gets one plain
         // area the size of the shelf instead.
         .accessibilityHidden(true)
@@ -57,11 +72,13 @@ struct RecordShelf: View {
         }
         .scrollIndicators(.hidden)
         .scrollPosition($scrollPosition)
+        .scrollTargetBehavior(SettleOnRecord(spacing: geometry.spacing))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, offset in
             guard geometry.spacing > 0 else { return }
             scroll = offset / geometry.spacing
         }
         .onScrollPhaseChange { _, phase in
+            isSwiping = phase == .interacting || phase == .decelerating
             // Swiping puts a pulled-out record back.
             if phase == .interacting, opened != nil { open(nil) }
         }
@@ -71,7 +88,6 @@ struct RecordShelf: View {
         }
         .overlay {
             records(geometry)
-                .clipped()
                 .allowsHitTesting(false)
         }
         .onAppear {
@@ -128,11 +144,21 @@ struct RecordShelf: View {
 
     /// Used by VoiceOver to move one record at a time.
     private func step(_ amount: Int) {
-        let current = opened ?? Int(scroll.rounded())
+        let current = opened ?? middleIndex
         let next = min(max(current + amount, 0), albums.count - 1)
         // Keep the shelf near the record, so it is always drawn.
         scrollPosition.scrollTo(x: CGFloat(next) * spacing)
         open(next)
+    }
+}
+
+/// Lets a swipe glide freely, but always stop with a record in the middle.
+private struct SettleOnRecord: ScrollTargetBehavior {
+    let spacing: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard spacing > 0 else { return }
+        target.rect.origin.x = (target.rect.origin.x / spacing).rounded() * spacing
     }
 }
 

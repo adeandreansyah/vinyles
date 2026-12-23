@@ -21,6 +21,10 @@ struct ShelfGeometry: Equatable {
     var eyeDistance: CGFloat { width * 0.78 }
     /// Size of a pulled-out record compared to one on the shelf.
     let openScale: CGFloat = 0.78
+    /// Extra room on each side of a pulled-out record.
+    let openGap: CGFloat = Spacing.s
+    /// How much bigger the middle record gets as it steps forward.
+    let middleGrowth: CGFloat = 0.06
 
     enum Face {
         case spine
@@ -33,7 +37,7 @@ struct ShelfGeometry: Equatable {
         guard let opened else { return (CGFloat(index) - scroll) * spacing }
         // The pulled-out record moves to the middle and the others make room.
         let distance = CGFloat(index - opened) * spacing
-        return distance + CGFloat((index - opened).signum()) * spacing
+        return distance + CGFloat((index - opened).signum()) * (spacing + openGap)
     }
 
     /// Places a flat face in 3D, then flattens it the way your eye would see it.
@@ -42,7 +46,10 @@ struct ShelfGeometry: Equatable {
         let angle = openness * .pi / 2
         let sine = sin(angle), cosine = cos(angle)
         let half = thickness / 2
-        let scale = 1 - (1 - openScale) * openness
+        // 1 in the middle, fading to 0 one record away. Squaring makes it ease in and out.
+        let nearness = max(0, 1 - abs(x) / spacing)
+        let step = nearness * nearness * (3 - 2 * nearness) * (1 - openness)
+        let scale = 1 - (1 - openScale) * openness + middleGrowth * step
         let centerX = x - openness * side * openScale / 2
 
         // Where the face's left edge starts (x, z) and which way it runs.
