@@ -1,0 +1,30 @@
+name: Temporary build check
+on: push
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          xcodebuild -version
+          xcodebuild -project Vinyyl.xcodeproj -scheme Vinyyl -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || true
+          grep -E 'error:|warning:|BUILD' build.log | sort -u | while read -r l; do echo "::notice::$l"; done
+          grep -q 'BUILD SUCCEEDED' build.log
+      - name: Screenshots
+        run: |
+          ID=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Vinyyl.app
+          mkdir shots
+          shot() { xcrun simctl terminate "$ID" com.adeandreansyah.Vinyyl || true; xcrun simctl launch "$ID" com.adeandreansyah.Vinyyl; sleep 8; xcrun simctl io "$ID" screenshot "shots/$1.png"; }
+          shot warmup; shot light
+          xcrun simctl ui "$ID" appearance dark; shot dark
+          xcrun simctl ui "$ID" appearance light
+          xcrun simctl ui "$ID" content_size accessibility-extra-extra-extra-large; shot large
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots, path: "shots/*.png"}
