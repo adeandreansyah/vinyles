@@ -27,16 +27,23 @@ struct RecordShelf: View {
                 }
             caption
         }
-        .accessibilityElement()
-        .accessibilityLabel("Albums")
-        .accessibilityValue(opened.map { "\(albums[$0].title), \(albums[$0].artist)" }
-                            ?? "No record pulled out")
-        .accessibilityHint("Swipe up or down to change record. Double tap to put it on the turntable.")
-        .accessibilityAdjustableAction { direction in
-            step(direction == .increment ? 1 : -1)
-        }
-        .accessibilityAction {
-            if let opened { tap(opened) } else { step(0) }
+        // VoiceOver can't outline records drawn in 3D, so it gets one plain
+        // area the size of the shelf instead.
+        .accessibilityHidden(true)
+        .overlay {
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel("Albums")
+                .accessibilityValue(opened.map { "\(albums[$0].title), \(albums[$0].artist)" }
+                                    ?? "No record pulled out")
+                .accessibilityHint("Swipe up or down to change record. Double tap to put it on the turntable.")
+                .accessibilityAdjustableAction { direction in
+                    step(direction == .increment ? 1 : -1)
+                }
+                .accessibilityAction {
+                    if let opened { tap(opened) } else { step(0) }
+                }
         }
     }
 
