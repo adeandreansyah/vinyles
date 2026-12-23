@@ -1,0 +1,243 @@
+import SwiftUI
+
+/// The record, its glow, and the player controls.
+struct Turntable: View {
+    let album: Album
+    @Binding var isPlaying: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HalfRecord(album: album)
+                .zIndex(1) // The record sits in front of the player panel.
+            PlayerBar(album: album, isPlaying: $isPlaying)
+                .background {
+                    UnevenRoundedRectangle(topLeadingRadius: Radius.large,
+                                           topTrailingRadius: Radius.large)
+                        .fill(.ultraThinMaterial)
+                        // Reaches up behind the record and down behind the shelves.
+                        .padding(.top, -Spacing.l)
+                        .padding(.bottom, -Radius.large)
+                }
+        }
+        .background { glow }
+    }
+
+    /// The glow is the same record, blurred. Figma's 150 is about 75 here.
+    private var glow: some View {
+        GeometryReader { proxy in
+            let size = proxy.size.width * HalfRecord.slotShare - Spacing.l * 2
+            RecordDisc(album: album)
+                .frame(width: size, height: size)
+                .blur(radius: 75)
+                .position(x: proxy.size.width / 2, y: size / 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The top half of the record, standing in its slot.
+private struct HalfRecord: View {
+    /// How much of the screen's width the slot takes up.
+    static let slotShare: CGFloat = 0.73
+
+    let album: Album
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .aspectRatio(2, contentMode: .fit) // Twice as wide as tall: half a circle.
+                .overlay {
+                    GeometryReader { proxy in
+                        RecordDisc(album: album)
+                            .frame(width: proxy.size.width, height: proxy.size.width)
+                    }
+                }
+                .clipped()
+                .padding(.horizontal, Spacing.l)
+
+            Capsule()
+                .fill(Color.ledge)
+                .frame(height: 8)
+        }
+        .containerRelativeFrame(.horizontal) { width, _ in width * Self.slotShare }
+        .allowsHitTesting(false) // The hidden lower half must not block the buttons.
+        .accessibilityHidden(true)
+    }
+}
+
+/// A full record seen from above.
+struct RecordDisc: View {
+    let album: Album
+
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size.width
+            if let image = UIImage(named: album.vinylImageName) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(.circle)
+            } else {
+                ZStack {
+                    surface
+                    grooves
+                    shine
+                    label(size: size * 0.34)
+                }
+                .clipShape(.circle)
+                .overlay { Circle().strokeBorder(edgeColor, lineWidth: 3) }
+            }
+        }
+    }
+
+    private var edgeColor: Color {
+        album.vinyl == .pinkMarble ? .white : Color(white: 0.25)
+    }
+
+    @ViewBuilder
+    private var surface: some View {
+        switch album.vinyl {
+        case .black: Color(white: 0.07)
+        case .pinkMarble: PinkMarble()
+        }
+    }
+
+    private var grooves: some View {
+        Canvas { context, size in
+            let color: Color = album.vinyl == .black ? .white.opacity(0.07) : .white.opacity(0.18)
+            for step in 0..<16 {
+                let inset = size.width * (0.03 + 0.018 * CGFloat(step))
+                let ring = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
+                context.stroke(Path(ellipseIn: ring), with: .color(color), lineWidth: 0.5)
+            }
+        }
+    }
+
+    /// Two soft wedges of light, like a lamp reflecting on the record.
+    private var shine: some View {
+        let strength = album.vinyl == .black ? 0.22 : 0.6
+        return AngularGradient(stops: [
+            .init(color: .clear, location: 0.00),
+            .init(color: .clear, location: 0.48),
+            .init(color: .white.opacity(strength), location: 0.53),
+            .init(color: .clear, location: 0.58),
+            .init(color: .clear, location: 0.88),
+            .init(color: .white.opacity(strength * 0.5), location: 0.92),
+            .init(color: .clear, location: 0.96),
+            .init(color: .clear, location: 1.00),
+        ], center: .center)
+    }
+
+    /// The small circle in the middle shows the album cover.
+    private func label(size: CGFloat) -> some View {
+        CoverArt(album: album, showsTitle: false)
+            .frame(width: size, height: size)
+            .clipShape(.circle)
+            .overlay { Circle().inset(by: size * 0.08).stroke(.white.opacity(0.4), lineWidth: 0.5) }
+            .overlay { Circle().fill(.black.opacity(0.75)).frame(width: size * 0.09) }
+    }
+}
+
+/// The special pink vinyl: soft pinks with darker streaks.
+private struct PinkMarble: View {
+    private let light = Color(red: 0.97, green: 0.78, blue: 0.86)
+    private let mid = Color(red: 0.93, green: 0.62, blue: 0.75)
+    private let dark = Color(red: 0.82, green: 0.32, blue: 0.60)
+
+    // x, y, width, height (as a share of the record) and angle.
+    private let streaks: [(CGFloat, CGFloat, CGFloat, CGFloat, Double)] = [
+        (0.52, 0.07, 0.07, 0.16, 12), (0.38, 0.12, 0.18, 0.04, -35),
+        (0.70, 0.18, 0.20, 0.03, 40), (0.72, 0.32, 0.10, 0.05, 30),
+        (0.24, 0.26, 0.22, 0.03, -50), (0.88, 0.44, 0.04, 0.14, -15),
+        (0.30, 0.42, 0.10, 0.03, 20), (0.60, 0.24, 0.03, 0.12, 60),
+        (0.20, 0.66, 0.20, 0.04, 50), (0.48, 0.84, 0.22, 0.04, 10),
+        (0.76, 0.72, 0.18, 0.05, -45), (0.62, 0.93, 0.12, 0.03, -10),
+    ]
+
+    var body: some View {
+        MeshGradient(
+            width: 4, height: 4,
+            points: [
+                [0, 0], [0.35, 0], [0.7, 0], [1, 0],
+                [0, 0.3], [0.28, 0.38], [0.74, 0.24], [1, 0.36],
+                [0, 0.7], [0.38, 0.62], [0.62, 0.74], [1, 0.64],
+                [0, 1], [0.3, 1], [0.68, 1], [1, 1],
+            ],
+            colors: [
+                mid, light, dark, mid,
+                light, mid, light, mid,
+                mid, light, mid, light,
+                light, mid, light, mid,
+            ]
+        )
+        .overlay {
+            Canvas { context, size in
+                context.addFilter(.blur(radius: size.width * 0.012))
+                for (x, y, width, height, angle) in streaks {
+                    var streak = context
+                    streak.translateBy(x: x * size.width, y: y * size.height)
+                    streak.rotate(by: .degrees(angle))
+                    let box = CGRect(x: -width * size.width / 2, y: -height * size.height / 2,
+                                     width: width * size.width, height: height * size.height)
+                    streak.fill(Path(ellipseIn: box), with: .color(dark.opacity(0.45)))
+                }
+            }
+        }
+    }
+}
+
+/// Song, artist and buttons.
+private struct PlayerBar: View {
+    let album: Album
+    @Binding var isPlaying: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        // With very large text, the buttons move below the song title.
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.m))
+            : AnyLayout(HStackLayout(spacing: Spacing.m))
+
+        layout {
+            HStack(spacing: Spacing.m) {
+                CoverArt(album: album, showsTitle: false)
+                    .frame(width: 36, height: 36)
+                    .clipShape(.rect(cornerRadius: Radius.small))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(album.song).style(.title)
+                    Text(album.artist).style(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 0) {
+                // Previous and next are not connected yet.
+                controlButton("Previous song", symbol: "backward.end.fill", font: .body) {}
+                controlButton(isPlaying ? "Pause" : "Play",
+                              symbol: isPlaying ? "pause.fill" : "play.fill", font: .title2) {
+                    isPlaying.toggle()
+                }
+                controlButton("Next song", symbol: "forward.end.fill", font: .body) {}
+            }
+        }
+        .padding(.leading, Spacing.xl)
+        .padding(.trailing, Spacing.m)
+        .padding(.vertical, Spacing.m)
+    }
+
+    private func controlButton(_ name: String, symbol: String, font: Font,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(font)
+                .frame(minWidth: 44, minHeight: 44) // Apple's minimum size for a tap.
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+    }
+}
