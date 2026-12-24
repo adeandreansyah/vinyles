@@ -35,7 +35,15 @@ struct SealedCover: View {
                 isSealed ? .selection : nil
             }
             .sensoryFeedback(.impact(weight: .medium), trigger: pulledOff)
-            .accessibilityElement(children: .ignore)
+            // VoiceOver gets one plain area, exactly the size of the cover.
+            .accessibilityHidden(true)
+            .overlay { voiceOverArea }
+    }
+
+    private var voiceOverArea: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityElement()
             .accessibilityLabel(isSealed ? "Peel to open the album" : "Cover of \(album.title)")
             .accessibilityAddTraits(isSealed ? .isButton : .isImage)
             .accessibilityAction { if isSealed { peelOff() } }
