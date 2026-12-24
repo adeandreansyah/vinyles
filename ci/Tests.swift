@@ -1,0 +1,51 @@
+import XCTest
+final class ShelfTests: XCTestCase {
+  let app = XCUIApplication()
+  override func setUp() { continueAfterFailure = true; app.launch(); sleep(3) }
+  var shelf: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Albums'")).firstMatch }
+  var area: CGRect { let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show albums'")).firstMatch.frame; return CGRect(x: 0, y: b.maxY + 24, width: app.frame.width, height: app.frame.width) }
+  var value: String { shelf.value as? String ?? "nil" }
+  func tap(_ f: CGFloat, _ y: CGFloat = 0.36) { let r = area; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.minX + r.width*f, dy: r.minY + r.width*y)).tap(); sleep(2) }
+  func pixel(_ img: CGImage, _ fx: CGFloat, _ fy: CGFloat) -> [Int] {
+    let r = area, k = CGFloat(img.width)/app.frame.width
+    let x = Int((r.minX + r.width*fx)*k), y = Int((r.minY + r.width*fy)*k)
+    var d = [UInt8](repeating: 0, count: 4)
+    let c = CGContext(data: &d, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.draw(img, in: CGRect(x: -x, y: y - img.height + 1, width: img.width, height: img.height))
+    return d.prefix(3).map(Int.init) }
+  func testLook() {
+    let f = shelf.frame; XCTAssertTrue(f.minX > -2 && f.maxX < app.frame.width + 2 && abs(f.minY - area.minY) < 6, "frame \(f) area \(area)")
+    let img = XCUIScreen.main.screenshot().image.cgImage!
+    let white = { (p: [Int]) in p.allSatisfy { $0 > 225 } }
+    func check(_ n: String, _ x: CGFloat, _ y: CGFloat, _ w: Bool) { let p = pixel(img, x/393, y/393); XCTAssertEqual(white(p), w, "\(n) \(p) frame \(shelf.frame)") }
+    check("centre spine", 196, 250, false); check("gap left", 178, 140, true); check("gap right", 215, 140, true)
+    check("left cover", 100, 140, false); check("right cover", 293, 140, false)
+    check("above slope left", 115, 15, true); check("above slope right", 278, 15, true)
+    check("below slope left", 115, 268, true); check("far left cover", 25, 140, false); check("far right cover", 370, 140, false)
+  }
+  func testFlow() {
+    XCTAssertEqual(value, "No record pulled out")
+    XCTAssertTrue(app.staticTexts["the cure, Olivia Rodrigo"].exists || app.staticTexts["the cure"].exists)
+    tap(0.75); XCTAssertEqual(value, "Album 6, Artist Name")
+    do { let img = XCUIScreen.main.screenshot().image.cgImage!
+      for (x, w) in [(0.2034, true), (0.7966, true), (0.182, false), (0.818, false), (0.225, false), (0.775, false)] as [(CGFloat, Bool)] {
+        let q = pixel(img, x, 0.36); XCTAssertEqual(q.allSatisfy { $0 > 225 }, w, "open gap \(x) \(q)") } }
+    let p = pixel(XCUIScreen.main.screenshot().image.cgImage!, 0.35, 0.2); XCTAssertTrue(p[1] > p[0], "open cover should be teal \(p)")
+    tap(0.5); XCTAssertEqual(value, "No record pulled out")
+    XCTAssertFalse(app.staticTexts["the cure, Olivia Rodrigo"].exists || app.staticTexts["the cure"].exists, "turntable changed")
+    tap(0.5); XCTAssertEqual(value, "Album 4".isEmpty ? "" : "Cry Baby, Vince Staples")
+    let r = area, o = app.coordinate(withNormalizedOffset: .zero)
+    let a = o.withOffset(CGVector(dx: r.midX+80, dy: r.minY+140)), b = o.withOffset(CGVector(dx: r.midX-57, dy: r.minY+140))
+    a.press(forDuration: 0.05, thenDragTo: b, withVelocity: 200, thenHoldForDuration: 0.5); sleep(2)
+    XCTAssertEqual(value, "No record pulled out", "swipe closes")
+    do { let img = XCUIScreen.main.screenshot().image.cgImage!
+      XCTAssertTrue(pixel(img, 0.5, 0.65).contains { $0 < 225 }, "settled: spine in the middle")
+      XCTAssertTrue(pixel(img, 0.45, 0.36).allSatisfy { $0 > 225 } && pixel(img, 0.55, 0.36).allSatisfy { $0 > 225 }, "settled: gaps beside it") }
+    tap(0.5); XCTAssertNotEqual(value, "Cry Baby, Vince Staples", "swipe moved"); XCTAssertNotEqual(value, "No record pulled out")
+    print("AFTER SWIPE", value)
+    app.buttons["Show albums as a grid"].tap(); sleep(1)
+    XCTAssertTrue(app.buttons["Album 2, Artist Name"].exists, "grid")
+    app.terminate(); app.launch(); sleep(2); XCTAssertTrue(app.buttons["Show albums as a shelf"].exists, "remembered")
+    app.buttons["Show albums as a shelf"].tap(); sleep(1); XCTAssertEqual(value, "No record pulled out")
+  }
+}
