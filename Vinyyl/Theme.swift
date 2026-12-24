@@ -74,6 +74,17 @@ extension Color {
     })
 }
 
+enum SystemLook {
+    /// iOS 26 and later draw the buttons at the top of a page as glass circles.
+    /// Older versions only draw the icon, so there the app adds the circle.
+    static let hasRoundTopButtons: Bool = {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { return true }
+        #endif
+        return false
+    }()
+}
+
 extension View {
     /// Liquid Glass on iOS 26 and later, a blurred material on iOS 18.
     @ViewBuilder

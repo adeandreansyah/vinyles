@@ -38,7 +38,8 @@ struct AlbumScreen: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: timesLanded)
         .toolbar { toolbarButtons }
         // While the album is sealed, swiping right peels it instead of going back.
-        .navigationBarBackButtonHidden(isSealed)
+        .navigationBarBackButtonHidden(showsOwnBackButton)
+        .simultaneousGesture(swipeBack)
         .toolbarRole(.editor)
         .toolbarBackground(colors.top, for: .navigationBar)
         .toolbarBackgroundVisibility(.visible, for: .navigationBar)
@@ -55,19 +56,35 @@ struct AlbumScreen: View {
             .background { colors.top.ignoresSafeArea() }
     }
 
+    private var showsOwnBackButton: Bool {
+        isSealed || !SystemLook.hasRoundTopButtons
+    }
+
+    /// Hiding Apple's back button also turns off swiping back from the left
+    /// edge. This brings it back for older iPhones.
+    private var swipeBack: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onEnded { value in
+                guard !SystemLook.hasRoundTopButtons, !isSealed else { return }
+                let isFromEdge = value.startLocation.x < 24
+                let isSideways = value.translation.width > abs(value.translation.height) * 2
+                if isFromEdge, isSideways, value.predictedEndTranslation.width > 120 { dismiss() }
+            }
+    }
+
     @ToolbarContentBuilder
     private var toolbarButtons: some ToolbarContent {
-        if isSealed {
+        if showsOwnBackButton {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
-                    Image(systemName: "chevron.backward")
+                    TopButtonIcon(symbol: "chevron.backward")
                 }
                 .accessibilityLabel("Back")
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
             // Not connected yet.
-            Button {} label: { Image(systemName: "ellipsis") }
+            Button {} label: { TopButtonIcon(symbol: "ellipsis") }
                 .accessibilityLabel("More")
         }
     }
@@ -217,6 +234,30 @@ struct AlbumScreen: View {
             } completion: {
                 timesLanded += 1
             }
+        }
+    }
+}
+
+/// The icon of a button at the top of the page, in a glass-like circle.
+private struct TopButtonIcon: View {
+    let symbol: String
+
+    var body: some View {
+        if SystemLook.hasRoundTopButtons {
+            Image(systemName: symbol) // iOS adds the glass circle itself.
+        } else {
+            Image(systemName: symbol)
+                .font(.subheadline)
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(.white.opacity(0.2), in: .circle)
+                .overlay {
+                    Circle().strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.2)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
+                }
+                .contentShape(.circle)
         }
     }
 }
