@@ -197,17 +197,16 @@ private struct Record: View {
     }
 
     private var spine: some View {
-        let size = geometry.spineSize(tuck: pose.tuck)
-        return Text(album.title)
+        Text(album.title)
             .font(.custom("PlusJakartaSans-Bold", fixedSize: geometry.thickness * 0.68))
             .foregroundStyle(.white)
             .lineLimit(1)
             .padding(.horizontal, Spacing.l)
-            .frame(width: size.height, height: size.width)
+            .frame(width: geometry.side, height: geometry.thickness)
             .background(album.colors.last ?? .gray)
             .overlay(Color.black.opacity(0.15))
             .rotationEffect(.degrees(90))
-            .frame(width: size.width, height: size.height)
+            .frame(width: geometry.thickness, height: geometry.side)
     }
 }
 
@@ -217,12 +216,16 @@ private struct FaceEffect: GeometryEffect {
     let face: ShelfGeometry.Face
     var pose: ShelfGeometry.Pose
 
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(pose.x, AnimatablePair(pose.openness, pose.tuck)) }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get {
+            AnimatablePair(AnimatablePair(pose.x, pose.openness),
+                           AnimatablePair(pose.scale, pose.slide))
+        }
         set {
-            pose = ShelfGeometry.Pose(x: newValue.first,
-                                      openness: newValue.second.first,
-                                      tuck: newValue.second.second)
+            pose = ShelfGeometry.Pose(x: newValue.first.first,
+                                      openness: newValue.first.second,
+                                      scale: newValue.second.first,
+                                      slide: newValue.second.second)
         }
     }
 
