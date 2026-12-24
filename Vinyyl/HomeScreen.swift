@@ -1,45 +1,117 @@
 import SwiftUI
 
-/// The main screen, from top to bottom:
-/// header, albums, record and player, shelves, and the floating bar.
+/// The main screen: header, albums, and the record with its player.
+/// Swipe up to pull the drawer with your shelves over it.
 struct HomeScreen: View {
     /// Remembered between launches.
     @AppStorage("albumLayout") private var layout = AlbumLayout.shelf
     @State private var album = SampleData.albums[0]
     @State private var isPlaying = false
 
+    @State private var openShelf: Shelf?
+    @State private var isDrawerOpen = false
+    @State private var homeHeight: CGFloat = 0
+    @State private var scrollPosition = ScrollPosition()
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                VStack(spacing: Spacing.xl) {
-                    HomeHeader(layout: $layout)
-                    switch layout {
-                    case .shelf:
-                        RecordShelf(albums: SampleData.albums, selection: $album)
-                    case .grid:
-                        AlbumPager(pages: SampleData.pages, selection: $album)
-                    }
+        GeometryReader { proxy in
+            let drawer = DrawerGeometry(
+                viewHeight: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom,
+                topInset: proxy.safeAreaInsets.top,
+                bottomInset: proxy.safeAreaInsets.bottom,
+                homeHeight: homeHeight
+            )
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    home(drawer)
+                    ShelfDrawer(
+                        shelves: SampleData.shelves,
+                        openShelf: $openShelf,
+                        album: placingAlbum(drawer),
+                        isOpen: isDrawerOpen,
+                        toggle: { move(drawer, open: !isDrawerOpen) }
+                    )
+                    .padding(.bottom, drawer.bottomInset + DrawerGeometry.barHeight)
+                    .frame(minHeight: drawer.drawerHeight, alignment: .top)
+                    .background { DrawerBackground() }
                 }
-                .padding(.bottom, Spacing.xxl)
-                .background { BackgroundRings() }
-                .zIndex(2) // Keeps the record's glow behind the albums.
-
-                Turntable(album: album, isPlaying: $isPlaying)
-
-                ShelfSheet(shelves: SampleData.shelves)
-                    .zIndex(1)
             }
+            .scrollIndicators(.hidden)
+            .scrollPosition($scrollPosition)
+            .scrollTargetBehavior(SettleDrawer(drawer: drawer))
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentOffset.y > drawer.closed + 1
+            } action: { _, isOpen in
+                isDrawerOpen = isOpen
+                // A closed drawer always starts at the list of shelves again.
+                if !isOpen { openShelf = nil }
+            }
+            .onChange(of: openShelf?.id) { _, id in
+                // Opening a shelf also pulls the drawer up.
+                if id != nil { move(drawer, open: true) }
+            }
+            .ignoresSafeArea()
         }
-        .scrollIndicators(.hidden)
         .background(Color(.systemBackground))
-        .safeAreaInset(edge: .bottom) { BottomBar() }
+        .overlay(alignment: .bottom) { BottomBar() }
+    }
+
+    private func home(_ drawer: DrawerGeometry) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: Spacing.xl) {
+                HomeHeader(layout: $layout)
+                AlbumBrowser(albums: SampleData.albums, layout: layout, selection: $album)
+            }
+            .padding(.bottom, Spacing.xxl)
+            .background { BackgroundRings() }
+            .zIndex(1) // Keeps the record's glow behind the albums.
+
+            Spacer(minLength: 0)
+            Turntable(album: album, isPlaying: $isPlaying)
+        }
+        .padding(.top, drawer.topInset)
+        .frame(minHeight: drawer.minimumHomeHeight)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { homeHeight = $0 }
+        .accessibilityHidden(isDrawerOpen)
+        .visualEffect { [closed = drawer.closed, open = drawer.open] content, proxy in
+            // Moves down exactly as fast as the page scrolls up, so it seems to
+            // stand still. It also steps back a little as the drawer covers it.
+            let scrolled = -proxy.frame(in: .scrollView(axis: .vertical)).minY
+            let covered = max(0, scrolled - closed)
+            let progress = min(1, covered / (open - closed))
+            return content
+                .scaleEffect(1 - 0.06 * progress, anchor: .top)
+                .opacity(1 - 0.6 * progress)
+                .offset(y: covered)
+        }
+    }
+
+    /// Choosing a record inside a shelf closes the drawer, so you see it land.
+    private func placingAlbum(_ drawer: DrawerGeometry) -> Binding<Album> {
+        Binding {
+            album
+        } set: { newAlbum in
+            album = newAlbum
+            move(drawer, open: false)
+        }
+    }
+
+    private func move(_ drawer: DrawerGeometry, open: Bool) {
+        withAnimation {
+            scrollPosition.scrollTo(y: open ? drawer.open : drawer.closed)
+        }
     }
 }
 
-/// The two ways to look at your albums.
-enum AlbumLayout: String {
-    case shelf
-    case grid
+/// Makes the drawer stop either open or closed.
+private struct SettleDrawer: ScrollTargetBehavior {
+    let drawer: DrawerGeometry
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        target.rect.origin.y = drawer.settle(target: target.rect.origin.y,
+                                             start: context.originalTarget.rect.origin.y)
+    }
 }
 
 private struct HomeHeader: View {
@@ -51,19 +123,7 @@ private struct HomeHeader: View {
                 .style(.header)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button {
-                withAnimation { layout = layout == .shelf ? .grid : .shelf }
-            } label: {
-                // Shows the layout you switch to.
-                Image(systemName: layout == .shelf ? "square.grid.2x2" : "books.vertical")
-                    .font(.subheadline)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .glassBackground(in: Circle())
-            .accessibilityLabel(layout == .shelf ? "Show albums as a grid" : "Show albums as a shelf")
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            LayoutButton(layout: $layout)
         }
         .padding(.horizontal, Spacing.xl)
         .padding(.top, Spacing.s)

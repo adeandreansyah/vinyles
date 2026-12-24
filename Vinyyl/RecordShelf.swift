@@ -12,6 +12,7 @@ struct RecordShelf: View {
     @State private var scrollPosition = ScrollPosition()
     @State private var spacing: CGFloat = 0
     @State private var isSwiping = false
+    @State private var timesPlaced = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Starts a few records in, so there are records on both sides.
@@ -41,7 +42,7 @@ struct RecordShelf: View {
         .sensoryFeedback(trigger: opened) { _, new in
             new == nil ? nil : .impact(weight: .light)
         }
-        .sensoryFeedback(.impact(weight: .medium), trigger: selection)
+        .sensoryFeedback(.impact(weight: .medium), trigger: timesPlaced)
         // VoiceOver can't outline records drawn in 3D, so it gets one plain
         // area the size of the shelf instead.
         .accessibilityHidden(true)
@@ -129,6 +130,7 @@ struct RecordShelf: View {
 
     private func tap(_ index: Int?) {
         if let index, index == opened {
+            timesPlaced += 1
             selection = albums[index]
             open(nil)
         } else {
@@ -203,7 +205,7 @@ private struct Record: View {
             .lineLimit(1)
             .padding(.horizontal, Spacing.l)
             .frame(width: geometry.side, height: geometry.thickness)
-            .background(album.colors.last ?? .gray)
+            .background(album.mainColor)
             .overlay(Color.black.opacity(0.15))
             .rotationEffect(.degrees(90))
             .frame(width: geometry.thickness, height: geometry.side)

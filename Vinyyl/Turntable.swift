@@ -87,37 +87,39 @@ struct RecordDisc: View {
                     label(size: size * 0.34)
                 }
                 .clipShape(.circle)
-                .overlay { Circle().strokeBorder(edgeColor, lineWidth: 3) }
+                .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
             }
         }
-    }
-
-    private var edgeColor: Color {
-        album.vinyl == .pinkMarble ? .white : Color(white: 0.25)
     }
 
     @ViewBuilder
     private var surface: some View {
         switch album.vinyl {
-        case .black: Color(white: 0.07)
+        case .coverColor: album.mainColor
         case .pinkMarble: PinkMarble()
         }
     }
 
     private var grooves: some View {
         Canvas { context, size in
-            let color: Color = album.vinyl == .black ? .white.opacity(0.07) : .white.opacity(0.18)
+            // Dark lines show on light vinyl, light lines on dark vinyl.
+            let isMarble = album.vinyl == .pinkMarble
             for step in 0..<16 {
                 let inset = size.width * (0.03 + 0.018 * CGFloat(step))
                 let ring = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
-                context.stroke(Path(ellipseIn: ring), with: .color(color), lineWidth: 0.5)
+                let line = Path(ellipseIn: ring)
+                context.stroke(line, with: .color(.white.opacity(isMarble ? 0.18 : 0.14)), lineWidth: 0.5)
+                if !isMarble {
+                    let shadow = Path(ellipseIn: ring.insetBy(dx: 0.75, dy: 0.75))
+                    context.stroke(shadow, with: .color(.black.opacity(0.2)), lineWidth: 0.75)
+                }
             }
         }
     }
 
     /// Two soft wedges of light, like a lamp reflecting on the record.
     private var shine: some View {
-        let strength = album.vinyl == .black ? 0.22 : 0.6
+        let strength = album.vinyl == .pinkMarble ? 0.6 : 0.4
         return AngularGradient(stops: [
             .init(color: .clear, location: 0.00),
             .init(color: .clear, location: 0.48),
@@ -136,6 +138,8 @@ struct RecordDisc: View {
             .frame(width: size, height: size)
             .clipShape(.circle)
             .overlay { Circle().inset(by: size * 0.08).stroke(.white.opacity(0.4), lineWidth: 0.5) }
+            // Keeps the label visible when it has the same color as the vinyl.
+            .overlay { Circle().stroke(.black.opacity(0.25), lineWidth: 1) }
             .overlay { Circle().fill(.black.opacity(0.75)).frame(width: size * 0.09) }
     }
 }

@@ -10,10 +10,12 @@ struct Album: Identifiable, Equatable {
     let song: String
     /// Colors for the stand-in cover.
     let colors: [Color]
-    var vinyl: Vinyl = .black
+    var vinyl: Vinyl = .coverColor
 
     enum Vinyl {
-        case black
+        /// Colored like the cover.
+        case coverColor
+        /// A special one, made by hand.
         case pinkMarble
     }
 
@@ -26,9 +28,10 @@ struct Album: Identifiable, Equatable {
 struct Shelf: Identifiable {
     let id: Int
     let name: String
-    let albumCount: Int
+    let albums: [Album]
+
     /// The covers in the stack, from back to front.
-    let covers: [Album]
+    var covers: [Album] { Array(albums.prefix(5)) }
 }
 
 enum SampleData {
@@ -59,14 +62,9 @@ enum SampleData {
               colors: [rgb(0x1E1E24), rgb(0x57606F)]),
     ]
 
-    /// The albums in groups of four: one group per page.
-    static let pages: [[Album]] = stride(from: 0, to: albums.count, by: 4).map {
-        Array(albums[$0..<min($0 + 4, albums.count)])
-    }
-
     static let shelves: [Shelf] = (0..<4).map { index in
-        Shelf(id: index, name: "Shelf Name", albumCount: 10,
-              covers: (0..<5).map { albums[(index * 3 + $0) % albums.count] })
+        Shelf(id: index, name: "Shelf \(index + 1)",
+              albums: (0..<10).map { albums[(index * 3 + $0) % albums.count] })
     }
 
     private static func rgb(_ hex: UInt32) -> Color {
