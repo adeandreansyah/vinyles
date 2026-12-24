@@ -12,6 +12,8 @@ struct RecordShelf: View {
     @State private var scrollPosition = ScrollPosition()
     @State private var spacing: CGFloat = 0
     @State private var isSwiping = false
+    /// Once you have touched the shelf, it stays where you left it.
+    @State private var hasMoved = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Starts a few records in, so there are records on both sides.
@@ -92,6 +94,7 @@ struct RecordShelf: View {
         }
         .onScrollPhaseChange { _, phase in
             isSwiping = phase == .interacting || phase == .decelerating
+            if phase == .interacting { hasMoved = true }
             // Swiping puts a pulled-out record back.
             if phase == .interacting, opened != nil { open(nil) }
         }
@@ -103,10 +106,17 @@ struct RecordShelf: View {
             records(geometry)
                 .allowsHitTesting(false)
         }
-        .onAppear {
-            spacing = geometry.spacing
-            scrollPosition.scrollTo(x: CGFloat(firstIndex) * spacing)
+        // The shelf only gets its real width after it appears, so this waits for it.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in
+            goToStart(geometry)
         }
+        .onAppear { goToStart(geometry) }
+    }
+
+    private func goToStart(_ geometry: ShelfGeometry) {
+        spacing = geometry.spacing
+        guard !hasMoved, spacing > 0 else { return }
+        scrollPosition.scrollTo(x: CGFloat(firstIndex) * spacing)
     }
 
     private func records(_ geometry: ShelfGeometry) -> some View {
@@ -149,6 +159,7 @@ struct RecordShelf: View {
     }
 
     private func open(_ index: Int?) {
+        hasMoved = true
         withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.15)) {
             opened = index
         }

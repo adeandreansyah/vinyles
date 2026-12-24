@@ -39,9 +39,8 @@ struct AlbumScreen: View {
         .toolbar { toolbarButtons }
         // While the album is sealed, swiping right peels it instead of going back.
         .navigationBarBackButtonHidden(showsOwnBackButton)
-        .simultaneousGesture(swipeBack)
         .toolbarRole(.editor)
-        .modifier(TopBar(color: colors.top))
+        .modifier(TopBar(color: colors.top, canSwipeBack: !isSealed))
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(.white)
         .onAppear {
@@ -57,18 +56,6 @@ struct AlbumScreen: View {
 
     private var showsOwnBackButton: Bool {
         isSealed || !SystemLook.hasRoundTopButtons
-    }
-
-    /// Hiding Apple's back button also turns off swiping back from the left
-    /// edge. This brings it back for older iPhones.
-    private var swipeBack: some Gesture {
-        DragGesture(minimumDistance: 20)
-            .onEnded { value in
-                guard !SystemLook.hasRoundTopButtons, !isSealed else { return }
-                let isFromEdge = value.startLocation.x < 24
-                let isSideways = value.translation.width > abs(value.translation.height) * 2
-                if isFromEdge, isSideways, value.predictedEndTranslation.width > 120 { dismiss() }
-            }
     }
 
     @ToolbarContentBuilder
@@ -240,6 +227,7 @@ struct AlbumScreen: View {
 /// The colored area behind the buttons at the top of the page.
 private struct TopBar: ViewModifier {
     let color: Color
+    let canSwipeBack: Bool
 
     func body(content: Content) -> some View {
         if SystemLook.hasRoundTopButtons {
@@ -256,14 +244,29 @@ private struct TopBar: ViewModifier {
                         .background(color, ignoresSafeAreaEdges: .top)
                 }
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-                .background { LightStatusBar() }
+                .background { OlderNavigationHelp(canSwipeBack: canSwipeBack) }
         }
     }
 }
 
-/// Keeps the clock and battery white while the page is open.
-private struct LightStatusBar: UIViewControllerRepresentable {
-    final class Controller: UIViewController {
+/// Two things iOS 18 needs help with on this page: a white clock and battery,
+/// and swiping back from the left edge, which stops working when a page has
+/// its own back button.
+private struct OlderNavigationHelp: UIViewControllerRepresentable {
+    let canSwipeBack: Bool
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        var canSwipeBack = false
+        private weak var usualDelegate: UIGestureRecognizerDelegate?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer,
+                  swipe.delegate !== self else { return }
+            usualDelegate = swipe.delegate
+            swipe.delegate = self
+        }
+
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             navigationController?.navigationBar.barStyle = .black
@@ -272,11 +275,21 @@ private struct LightStatusBar: UIViewControllerRepresentable {
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
             navigationController?.navigationBar.barStyle = .default
+            if let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate === self {
+                swipe.delegate = usualDelegate
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            canSwipeBack && (navigationController?.viewControllers.count ?? 0) > 1
         }
     }
 
     func makeUIViewController(context: Context) -> Controller { Controller() }
-    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.canSwipeBack = canSwipeBack
+    }
 }
 
 /// The icon of a button at the top of the page, in a glass-like circle.
