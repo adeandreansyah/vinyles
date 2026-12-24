@@ -295,6 +295,7 @@ private struct OlderNavigationHelp: UIViewControllerRepresentable {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            setClockColor() // Once more, in case iOS changed it on the way in.
             guard let swipe = navigationController?.interactivePopGestureRecognizer,
                   swipe.delegate !== self else { return }
             usualDelegate = swipe.delegate
@@ -308,9 +309,14 @@ private struct OlderNavigationHelp: UIViewControllerRepresentable {
         }
 
         private func setClockColor() {
-            navigationController?.navigationBar.barStyle = isWhitePage ? .default : .black
+            guard let navigationController else { return }
             // In Dark Mode the clock would be white, also on a white page.
-            navigationController?.overrideUserInterfaceStyle = isWhitePage ? .light : .unspecified
+            // This goes first, because it makes iOS set up the bar again.
+            let look: UIUserInterfaceStyle = isWhitePage ? .light : .unspecified
+            if navigationController.overrideUserInterfaceStyle != look {
+                navigationController.overrideUserInterfaceStyle = look
+            }
+            navigationController.navigationBar.barStyle = isWhitePage ? .default : .black
         }
 
         override func viewWillDisappear(_ animated: Bool) {
