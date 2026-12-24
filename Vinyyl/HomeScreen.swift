@@ -80,9 +80,11 @@ struct HomeScreen: View {
             let scrolled = -proxy.frame(in: .scrollView(axis: .vertical)).minY
             let covered = max(0, scrolled - closed)
             let progress = min(1, covered / (open - closed))
+            let size: CGFloat = 1 - 0.06 * progress
+            let fade: Double = 1 - 0.6 * Double(progress)
             return content
-                .scaleEffect(1 - 0.06 * progress, anchor: .top)
-                .opacity(1 - 0.6 * progress)
+                .scaleEffect(size, anchor: .top)
+                .opacity(fade)
                 .offset(y: covered)
         }
     }
