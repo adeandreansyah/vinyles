@@ -41,8 +41,7 @@ struct AlbumScreen: View {
         .navigationBarBackButtonHidden(showsOwnBackButton)
         .simultaneousGesture(swipeBack)
         .toolbarRole(.editor)
-        .toolbarBackground(colors.top, for: .navigationBar)
-        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .modifier(TopBar(color: colors.top))
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(.white)
         .onAppear {
@@ -236,6 +235,48 @@ struct AlbumScreen: View {
             }
         }
     }
+}
+
+/// The colored area behind the buttons at the top of the page.
+private struct TopBar: ViewModifier {
+    let color: Color
+
+    func body(content: Content) -> some View {
+        if SystemLook.hasRoundTopButtons {
+            content
+                .toolbarBackground(color, for: .navigationBar)
+                .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        } else {
+            // iOS 18 draws a thin line under its own bar. So hide that bar,
+            // and color the same area here without the line.
+            content
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    Color.clear
+                        .frame(height: 0)
+                        .background(color, ignoresSafeAreaEdges: .top)
+                }
+                .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                .background { LightStatusBar() }
+        }
+    }
+}
+
+/// Keeps the clock and battery white while the page is open.
+private struct LightStatusBar: UIViewControllerRepresentable {
+    final class Controller: UIViewController {
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            navigationController?.navigationBar.barStyle = .black
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            navigationController?.navigationBar.barStyle = .default
+        }
+    }
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
 }
 
 /// The icon of a button at the top of the page, in a glass-like circle.

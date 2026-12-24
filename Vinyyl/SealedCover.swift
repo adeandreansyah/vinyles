@@ -20,7 +20,7 @@ struct SealedCover: View {
 
     var body: some View {
         CoverArt(album: album)
-            .overlay { PlasticWrap().opacity(isSealed ? 0.8 : 0.4) }
+            .overlay { PlasticWrap(album: album).opacity(0.5) }
             .overlay {
                 if isSealed {
                     strip
@@ -132,49 +132,24 @@ private struct PeelStrip: View {
     }
 }
 
-/// Light catching on the plastic around the cover.
-/// Add an image named "plastic" to Assets to use a photo of real plastic.
+/// A photo of real plastic, laid over the cover. Each album gets its own.
+/// The photos are in Assets, named "plastic-1" to "plastic-12".
 private struct PlasticWrap: View {
-    // Start, bend and end of each glint (as a share of the cover), and how thick it is.
-    private let glints: [(CGPoint, CGPoint, CGPoint, CGFloat, Double)] = [
-        (CGPoint(x: 0.92, y: 0), CGPoint(x: 0.86, y: 0.14), CGPoint(x: 0.75, y: 0.24), 0.016, 0.85),
-        (CGPoint(x: 0.86, y: 0.25), CGPoint(x: 0.79, y: 0.27), CGPoint(x: 0.70, y: 0.36), 0.010, 0.6),
-        (CGPoint(x: 0.93, y: 0.23), CGPoint(x: 0.96, y: 0.27), CGPoint(x: 0.94, y: 0.33), 0.012, 0.6),
-        (CGPoint(x: 0.60, y: 0.49), CGPoint(x: 0.80, y: 0.485), CGPoint(x: 1, y: 0.482), 0.003, 0.7),
-        (CGPoint(x: 0.20, y: 0.77), CGPoint(x: 0.55, y: 0.768), CGPoint(x: 1, y: 0.765), 0.003, 0.6),
-        (CGPoint(x: 0.98, y: 0.57), CGPoint(x: 0.95, y: 0.66), CGPoint(x: 0.88, y: 0.72), 0.006, 0.5),
-        (CGPoint(x: 0.03, y: 0.83), CGPoint(x: 0.05, y: 0.92), CGPoint(x: 0.09, y: 1), 0.008, 0.6),
-        (CGPoint(x: 0.09, y: 0.50), CGPoint(x: 0.10, y: 0.54), CGPoint(x: 0.09, y: 0.59), 0.004, 0.45),
-        (CGPoint(x: 0.10, y: 0.63), CGPoint(x: 0.20, y: 0.60), CGPoint(x: 0.27, y: 0.52), 0.002, 0.3),
-    ]
+    let album: Album
+
+    private static let photoCount = 12
 
     var body: some View {
-        if let image = UIImage(named: "plastic") {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-        } else {
-            Canvas { context, size in
-                for (start, bend, end, thickness, strength) in glints {
-                    var line = Path()
-                    line.move(to: scaled(start, size))
-                    line.addQuadCurve(to: scaled(end, size), control: scaled(bend, size))
-                    let width = thickness * size.width
-
-                    // A soft halo with a sharp bright line inside.
-                    var halo = context
-                    halo.addFilter(.blur(radius: width * 2))
-                    halo.stroke(line, with: .color(.white.opacity(strength * 0.6)), lineWidth: width * 2.5)
-                    var core = context
-                    core.addFilter(.blur(radius: width * 0.25))
-                    core.stroke(line, with: .color(.white.opacity(strength)), lineWidth: width)
+        if let photo = UIImage(named: "plastic-\((album.id - 1) % Self.photoCount + 1)") {
+            Color.clear
+                .overlay {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
                 }
-            }
+                .clipped()
+                .allowsHitTesting(false)
         }
-    }
-
-    private func scaled(_ point: CGPoint, _ size: CGSize) -> CGPoint {
-        CGPoint(x: point.x * size.width, y: point.y * size.height)
     }
 }
 
