@@ -7,8 +7,6 @@ import SwiftUI
 final class Artwork {
     fileprivate(set) var image: UIImage?
     fileprivate(set) var color: Color?
-    /// Why there is no cover, once every way to find one has failed.
-    fileprivate(set) var problem: String?
     /// The size of `image`, in pixels.
     @ObservationIgnored fileprivate var side: CGFloat = 0
 }
@@ -57,15 +55,14 @@ enum ArtworkStore {
         for attempt in 0..<3 {
             if attempt > 0 { try? await Task.sleep(for: .seconds(attempt * 4)) }
             switch await firstCover(for: album, libraryID: libraryID, side: size.rawValue) {
-            case .missing(let problem):
-                artwork.problem = problem
+            case .missing:
+                continue
             case .found(let image):
                 // Unpacks and measures the picture in the background, so scrolling stays smooth.
                 let (ready, color) = await Task.detached(priority: .userInitiated) {
                     let ready = image.preparingForDisplay() ?? image
                     return (ready, ready.mainColor())
                 }.value
-                artwork.problem = nil
                 if artwork.image == nil || artwork.side < size.rawValue {
                     artwork.image = ready
                     artwork.side = size.rawValue

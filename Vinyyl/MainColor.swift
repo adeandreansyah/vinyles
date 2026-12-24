@@ -50,6 +50,7 @@ enum ColorCounter {
             var weight = 0.0, red = 0.0, green = 0.0, blue = 0.0
         }
         var groups: [Int: Group] = [:]
+        var total = 0, white = 0
 
         for start in stride(from: 0, to: pixels.count - 3, by: 4) where pixels[start + 3] > 127 {
             let red = Double(pixels[start]) / 255
@@ -57,6 +58,8 @@ enum ColorCounter {
             let blue = Double(pixels[start + 2]) / 255
             let vividness = max(red, green, blue) - min(red, green, blue)
             let weight = 0.25 + vividness
+            total += 1
+            if min(red, green, blue) > 0.8, vividness < 0.1 { white += 1 }
 
             // Six steps per color channel is coarse enough to group similar shades.
             let key = Int(red * 5.99) * 36 + Int(green * 5.99) * 6 + Int(blue * 5.99)
@@ -67,6 +70,9 @@ enum ColorCounter {
             group.blue += blue * weight
             groups[key] = group
         }
+
+        // A mostly white cover is white, whatever else is on it.
+        if total > 0, Double(white) / Double(total) >= 0.5 { return (1, 1, 1) }
 
         guard let biggest = groups.values.max(by: { $0.weight < $1.weight }) else { return nil }
         return (biggest.red / biggest.weight,

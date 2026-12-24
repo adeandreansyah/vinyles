@@ -28,13 +28,17 @@ struct Album: Identifiable, Hashable {
     var extras: Extras?
 
     struct Extras: Hashable {
-        var score = "90"
-        var ratings = "24,407 Ratings"
         var about = """
             This is where the story of the album goes. It says who made it, what it \
             sounds like, and why it matters. This made-up text is only here to fill \
             the space.
             """
+    }
+
+    /// Made up for now, but always the same for the same album.
+    var madeUpRating: (score: Int, count: Int) {
+        let number = Int(UInt64(truncatingIfNeeded: id) % 9_973)
+        return (72 + number * 7 % 27, 1_200 + number * 6_101 % 58_000)
     }
 
     enum Vinyl {

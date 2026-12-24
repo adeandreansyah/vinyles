@@ -8,7 +8,7 @@ struct Turntable: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HalfRecord(album: album)
+            HalfRecord(album: album, isSpinning: player.nowPlaying.isPlaying)
                 .zIndex(1) // The record sits in front of the player panel.
             PlayerBar(player: player)
                 .background {
@@ -43,6 +43,7 @@ private struct HalfRecord: View {
     static let slotShare: CGFloat = 0.73
 
     let album: Album
+    let isSpinning: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -50,7 +51,7 @@ private struct HalfRecord: View {
                 .aspectRatio(2, contentMode: .fit) // Twice as wide as tall: half a circle.
                 .overlay {
                     GeometryReader { proxy in
-                        RecordDisc(album: album)
+                        RecordDisc(album: album, isSpinning: isSpinning)
                             .frame(width: proxy.size.width, height: proxy.size.width)
                     }
                 }
@@ -70,25 +71,40 @@ private struct HalfRecord: View {
 /// A full record seen from above.
 struct RecordDisc: View {
     let album: Album
+    var isSpinning = false
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size.width
             if album.libraryID == nil, let image = UIImage(named: album.vinylImageName) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(.circle)
+                Spinning(isOn: isSpinning) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(.circle)
+                }
             } else {
                 ZStack {
-                    surface
-                    grooves
-                    shine
-                    label(size: size * 0.34)
+                    Spinning(isOn: isSpinning) {
+                        ZStack {
+                            surface
+                            streaks
+                            label(size: size * 0.34)
+                        }
+                    }
+                    // Rings look the same from every side, and the lamp stays
+                    // where it is, so these don't turn.
+                    Group {
+                        grooves
+                        shine
+                    }
+                    .mask { labelHole }
                 }
                 .clipShape(.circle)
                 .overlay { Circle().strokeBorder(.white, lineWidth: 3) }
+                // White vinyl on a white page still needs an edge.
+                .overlay { Circle().strokeBorder(.black.opacity(0.08), lineWidth: 0.5) }
             }
         }
     }
@@ -98,6 +114,25 @@ struct RecordDisc: View {
         switch album.vinyl {
         case .coverColor: album.mainColor
         case .pinkMarble: PinkMarble()
+        }
+    }
+
+    /// Faint marks that turn with the record, so you can see it move.
+    private var streaks: some View {
+        let mark = Color.white.opacity(album.vinyl == .pinkMarble ? 0 : 0.13)
+        return AngularGradient(stops: [
+            .init(color: .clear, location: 0.05), .init(color: mark, location: 0.09),
+            .init(color: .clear, location: 0.16), .init(color: .clear, location: 0.36),
+            .init(color: mark, location: 0.39), .init(color: .clear, location: 0.43),
+            .init(color: .clear, location: 0.66), .init(color: mark, location: 0.73),
+            .init(color: .clear, location: 0.78),
+        ], center: .center)
+    }
+
+    /// Everything but the label in the middle.
+    private var labelHole: some View {
+        GeometryReader { proxy in
+            Circle().strokeBorder(.black, lineWidth: proxy.size.width * 0.33)
         }
     }
 

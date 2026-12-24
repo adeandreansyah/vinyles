@@ -21,7 +21,7 @@ struct SealedCover: View {
         CoverArt(album: album, size: .large)
             .overlay {
                 if isSealed {
-                    PlasticWrap(album: album, progress: pull / side)
+                    PlasticWrap(album: album, isOnWhite: colors.isWhite, progress: pull / side)
                 }
             }
             .overlay {
@@ -31,6 +31,12 @@ struct SealedCover: View {
             }
             .frame(width: side, height: side)
             .clipShape(.rect(cornerRadius: Radius.small))
+            // A thin edge, so a white cover doesn't disappear on its white page.
+            .overlay {
+                if colors.isWhite {
+                    RoundedRectangle(cornerRadius: Radius.small).strokeBorder(.black.opacity(0.1), lineWidth: 0.5)
+                }
+            }
             .shadow(color: .black.opacity(0.08), radius: isSealed ? 6 : 4,
                     x: isSealed ? 4.5 : 3, y: isSealed ? -4.5 : -3)
             // A small tap for each thread that snaps, and a firm one at the end.
@@ -58,7 +64,7 @@ struct SealedCover: View {
     }
 
     private var strip: some View {
-        PeelStrip(pull: pull, width: side, textColor: colors.bottom)
+        PeelStrip(pull: pull, width: side, textColor: colors.textOnWhite, isOnWhite: colors.isWhite)
             .contentShape(.rect)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 4)
@@ -105,6 +111,7 @@ private struct PeelStrip: View, Animatable {
     var pull: CGFloat
     let width: CGFloat
     let textColor: Color
+    let isOnWhite: Bool
 
     private static let height: CGFloat = 44
     private static let tabWidth: CGFloat = 29
@@ -140,7 +147,7 @@ private struct PeelStrip: View, Animatable {
             .minimumScaleFactor(0.5)
             .padding(.horizontal, Self.tabWidth + Spacing.s)
             .frame(width: width, height: Self.height)
-            .background(.white.opacity(0.35))
+            .background(isOnWhite ? Color.black.opacity(0.08) : .white.opacity(0.35))
             .background(.ultraThinMaterial)
             .environment(\.colorScheme, .light)
     }
@@ -166,6 +173,7 @@ private struct PeelStrip: View, Animatable {
 /// The photos are in Assets, named "plastic-1" to "plastic-12".
 private struct PlasticWrap: View, Animatable {
     let album: Album
+    let isOnWhite: Bool
     var progress: CGFloat
 
     private static let photoCount = 12
@@ -178,7 +186,7 @@ private struct PlasticWrap: View, Animatable {
     var body: some View {
         let photo = UIImage(named: "plastic-\(Int((album.id - 1).magnitude % UInt(Self.photoCount)) + 1)")
         Canvas { context, size in
-            let drawing = PlasticDrawing(tear: PlasticTear(progress: progress), side: size.width)
+            let drawing = PlasticDrawing(tear: PlasticTear(progress: progress), side: size.width, isOnWhite: isOnWhite)
             // The last scraps fade as they slip off.
             context.opacity = Double(min(max((PlasticTear.gone - progress) / 0.6, 0), 1))
             drawing.drawPlastic(photo, in: context)
@@ -194,6 +202,12 @@ private struct PlasticWrap: View, Animatable {
 private struct PlasticDrawing {
     let tear: PlasticTear
     let side: CGFloat
+    /// White light can't be seen on a white cover, so there the folds are shadows.
+    let isOnWhite: Bool
+
+    private func light(_ strength: Double) -> GraphicsContext.Shading {
+        .color(isOnWhite ? .black.opacity(strength * 0.4) : .white.opacity(strength))
+    }
 
     /// The plastic that is still on the cover.
     func drawPlastic(_ photo: UIImage?, in context: GraphicsContext) {
@@ -204,27 +218,28 @@ private struct PlasticDrawing {
         if let photo {
             let width = side * photo.size.width / photo.size.height
             var picture = plastic
-            picture.opacity *= 0.5
+            picture.opacity *= isOnWhite ? 0.3 : 0.5
+            if isOnWhite { picture.addFilter(.colorInvert()) }
             picture.draw(Image(uiImage: photo),
                          in: CGRect(x: (side - width) / 2, y: 0, width: width, height: side))
         }
         guard tear.progress > 0 else { return }
 
         // A light haze, so the bare cover stands out next to it.
-        plastic.fill(Path(cover), with: .color(.white.opacity(0.07 * min(tear.progress * 8, 1))))
+        plastic.fill(Path(cover), with: light(0.07 * min(tear.progress * 8, 1)))
         for crease in tear.creases() {
             stroke(crease, in: plastic)
         }
         drawRolledEdges(in: plastic)
         for pleat in tear.pleats() {
-            plastic.fill(path(pleat.points), with: .color(.white.opacity(pleat.opacity)))
+            plastic.fill(path(pleat.points), with: light(pleat.opacity))
         }
     }
 
     /// The edges themselves, and what still hangs between them.
     func drawTornEdges(in context: GraphicsContext) {
         for film in tear.films() {
-            context.fill(path(film.points), with: .color(.white.opacity(film.opacity)))
+            context.fill(path(film.points), with: light(film.opacity))
         }
         for line in tear.edgeLights() + tear.threads() {
             stroke(line, in: context)
@@ -238,7 +253,7 @@ private struct PlasticDrawing {
             for (width, blur) in [(22.0, 9.0), (6.0, 2.5)] {
                 var soft = context
                 soft.addFilter(.blur(radius: blur / 2))
-                soft.stroke(edge, with: .color(.white.opacity(0.3)), lineWidth: width)
+                soft.stroke(edge, with: light(0.3), lineWidth: width)
             }
         }
     }
@@ -253,7 +268,7 @@ private struct PlasticDrawing {
     }
 
     private func stroke(_ line: PlasticTear.Line, in context: GraphicsContext) {
-        context.stroke(path(line.points), with: .color(.white.opacity(line.opacity)), lineWidth: line.width)
+        context.stroke(path(line.points), with: light(line.opacity), lineWidth: line.width)
     }
 
     /// Turns shares of the cover into points on screen.

@@ -12,8 +12,6 @@ struct RecordShelf: View {
     @State private var scrollPosition = ScrollPosition()
     @State private var spacing: CGFloat = 0
     @State private var isSwiping = false
-    /// Once you have touched the shelf, it stays where you left it.
-    @State private var hasMoved = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Starts a few records in, so there are records on both sides.
@@ -87,6 +85,8 @@ struct RecordShelf: View {
         }
         .scrollIndicators(.hidden)
         .scrollPosition($scrollPosition)
+        // Begins with this record in the middle. 0 is the first record, 1 the last.
+        .defaultScrollAnchor(UnitPoint(x: CGFloat(firstIndex) / CGFloat(max(albums.count - 1, 1)), y: 0))
         .scrollTargetBehavior(SettleOnRecord(spacing: geometry.spacing))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, offset in
             guard geometry.spacing > 0 else { return }
@@ -94,7 +94,6 @@ struct RecordShelf: View {
         }
         .onScrollPhaseChange { _, phase in
             isSwiping = phase == .interacting || phase == .decelerating
-            if phase == .interacting { hasMoved = true }
             // Swiping puts a pulled-out record back.
             if phase == .interacting, opened != nil { open(nil) }
         }
@@ -106,17 +105,7 @@ struct RecordShelf: View {
             records(geometry)
                 .allowsHitTesting(false)
         }
-        // The shelf only gets its real width after it appears, so this waits for it.
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, _ in
-            goToStart(geometry)
-        }
-        .onAppear { goToStart(geometry) }
-    }
-
-    private func goToStart(_ geometry: ShelfGeometry) {
-        spacing = geometry.spacing
-        guard !hasMoved, spacing > 0 else { return }
-        scrollPosition.scrollTo(x: CGFloat(firstIndex) * spacing)
+        .onChange(of: geometry.spacing, initial: true) { _, new in spacing = new }
     }
 
     private func records(_ geometry: ShelfGeometry) -> some View {
@@ -163,7 +152,6 @@ struct RecordShelf: View {
     }
 
     private func open(_ index: Int?) {
-        hasMoved = true
         withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.15)) {
             opened = index
         }
@@ -226,7 +214,7 @@ private struct Record: View {
     private var spine: some View {
         Text(album.title)
             .font(.custom("PlusJakartaSans-Bold", fixedSize: geometry.thickness * 0.68))
-            .foregroundStyle(.white)
+            .foregroundStyle(AlbumColors(album: album).isWhite ? .black : .white)
             .lineLimit(1)
             .padding(.horizontal, Spacing.l)
             .frame(width: geometry.side, height: geometry.thickness)

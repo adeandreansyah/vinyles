@@ -12,6 +12,7 @@ struct AlbumScreen: View {
     @State private var cover = CGRect.zero
     @State private var playerHeight: CGFloat = 0
     @State private var timesLanded = 0
+    @State private var story: AlbumStory?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -40,15 +41,20 @@ struct AlbumScreen: View {
             .coordinateSpace(.named("page"))
         }
         .background { background }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.primary)
+        .environment(\.colorScheme, colors.scheme)
         .sensoryFeedback(.impact(weight: .medium), trigger: timesLanded)
         .toolbar { toolbarButtons }
         // While the album is sealed, swiping right peels it instead of going back.
         .navigationBarBackButtonHidden(showsOwnBackButton)
         .toolbarRole(.editor)
-        .modifier(TopBar(color: colors.top, canSwipeBack: !isSealed))
-        .toolbarColorScheme(.dark, for: .navigationBar)
-        .tint(.white)
+        .modifier(TopBar(colors: colors, canSwipeBack: !isSealed))
+        .toolbarColorScheme(colors.scheme, for: .navigationBar)
+        .tint(colors.isWhite ? .black : .white)
+        .task {
+            guard album.extras == nil, let found = await AlbumStories.shared.story(for: album) else { return }
+            withAnimation { story = found }
+        }
         .onAppear {
             if !isSealed, nowPlaying.album.id == album.id { record = .turntable }
         }
@@ -70,13 +76,17 @@ struct AlbumScreen: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button { dismiss() } label: {
                     TopButtonIcon(symbol: "chevron.backward")
+                        .environment(\.colorScheme, colors.scheme)
                 }
                 .accessibilityLabel("Back")
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
             // Not connected yet.
-            Button {} label: { TopButtonIcon(symbol: "ellipsis") }
+            Button {} label: {
+                TopButtonIcon(symbol: "ellipsis")
+                    .environment(\.colorScheme, colors.scheme)
+            }
                 .accessibilityLabel("More")
         }
     }
@@ -92,13 +102,11 @@ struct AlbumScreen: View {
                 sleeve(width: width)
                     .padding(.horizontal, Spacing.l)
                     .padding(.vertical, Spacing.xl)
-                if let about = album.extras?.about {
-                    Text(about)
-                        .style(.body)
-                        .lineSpacing(2)
+                if let about = album.extras?.about ?? story?.text {
+                    AlbumAbout(text: about, source: story?.page, shortLength: isSealed ? 4 : 2)
                         .foregroundStyle(colors.quietText)
-                        .lineLimit(isSealed ? nil : 2)
                         .padding(.horizontal, Spacing.l)
+                        .transition(.opacity)
                 }
                 if !isSealed {
                     openedContent
@@ -120,7 +128,7 @@ struct AlbumScreen: View {
     private var openedContent: some View {
         Separator()
             .padding(.top, Spacing.l)
-        AlbumButtons(color: colors.bottom, isPlaying: isPlayingThisAlbum) {
+        AlbumButtons(color: colors.isWhite ? .white : colors.bottom, isPlaying: isPlayingThisAlbum) {
             if record == .turntable {
                 player.togglePlaying()
             } else if let first = album.songs.first {
@@ -195,7 +203,7 @@ struct AlbumScreen: View {
 
             Color.clear
                 .overlay {
-                    RecordDisc(album: album)
+                    RecordDisc(album: album, isSpinning: isLanded && isPlayingThisAlbum)
                         .frame(width: size, height: size)
                         .opacity(isLanded ? 1 : 0)
                         .animation(nil, value: isLanded)
@@ -241,13 +249,13 @@ struct AlbumScreen: View {
 
 /// The colored area behind the buttons at the top of the page.
 private struct TopBar: ViewModifier {
-    let color: Color
+    let colors: AlbumColors
     let canSwipeBack: Bool
 
     func body(content: Content) -> some View {
         if SystemLook.hasRoundTopButtons {
             content
-                .toolbarBackground(color, for: .navigationBar)
+                .toolbarBackground(colors.top, for: .navigationBar)
                 .toolbarBackgroundVisibility(.visible, for: .navigationBar)
         } else {
             // iOS 18 draws a thin line under its own bar. So hide that bar,
@@ -256,22 +264,27 @@ private struct TopBar: ViewModifier {
                 .safeAreaInset(edge: .top, spacing: 0) {
                     Color.clear
                         .frame(height: 0)
-                        .background(color, ignoresSafeAreaEdges: .top)
+                        .background(colors.top, ignoresSafeAreaEdges: .top)
                 }
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-                .background { OlderNavigationHelp(canSwipeBack: canSwipeBack) }
+                .background { OlderNavigationHelp(canSwipeBack: canSwipeBack, isWhitePage: colors.isWhite) }
         }
     }
 }
 
-/// Two things iOS 18 needs help with on this page: a white clock and battery,
+/// Two things iOS 18 needs help with on this page: a clock and battery you can read,
 /// and swiping back from the left edge, which stops working when a page has
 /// its own back button.
 private struct OlderNavigationHelp: UIViewControllerRepresentable {
     let canSwipeBack: Bool
+    let isWhitePage: Bool
 
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
         var canSwipeBack = false
+        var isWhitePage = false {
+            didSet { if isShowing { setClockColor() } }
+        }
+        private var isShowing = false
         private weak var usualDelegate: UIGestureRecognizerDelegate?
 
         override func viewDidAppear(_ animated: Bool) {
@@ -284,11 +297,20 @@ private struct OlderNavigationHelp: UIViewControllerRepresentable {
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
-            navigationController?.navigationBar.barStyle = .black
+            isShowing = true
+            setClockColor()
+        }
+
+        private func setClockColor() {
+            navigationController?.navigationBar.barStyle = isWhitePage ? .default : .black
+            // In Dark Mode the clock would be white, also on a white page.
+            navigationController?.overrideUserInterfaceStyle = isWhitePage ? .light : .unspecified
         }
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            isShowing = false
+            navigationController?.overrideUserInterfaceStyle = .unspecified
             navigationController?.navigationBar.barStyle = .default
             if let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate === self {
                 swipe.delegate = usualDelegate
@@ -304,12 +326,14 @@ private struct OlderNavigationHelp: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.canSwipeBack = canSwipeBack
+        controller.isWhitePage = isWhitePage
     }
 }
 
 /// The icon of a button at the top of the page, in a glass-like circle.
 private struct TopButtonIcon: View {
     let symbol: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if SystemLook.hasRoundTopButtons {
@@ -317,12 +341,12 @@ private struct TopButtonIcon: View {
         } else {
             Image(systemName: symbol)
                 .font(.subheadline)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.primary)
                 .frame(width: 40, height: 40)
-                .background(.white.opacity(0.2), in: .circle)
+                .background(Color.primary.opacity(colorScheme == .light ? 0.06 : 0.2), in: .circle)
                 .overlay {
                     Circle().strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.2)],
+                        LinearGradient(colors: [.white.opacity(0.6), Color.primary.opacity(0.2)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1)
                 }

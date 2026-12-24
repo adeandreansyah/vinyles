@@ -25,9 +25,7 @@ struct AlbumInfo: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if let extras = album.extras {
-                ratings(extras)
-            }
+            ratings
         }
         // The logos can't grow, so the text beside them stops growing too.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -47,19 +45,52 @@ struct AlbumInfo: View {
         }
     }
 
-    private func ratings(_ extras: Album.Extras) -> some View {
+    private var ratings: some View {
         HStack(spacing: Spacing.xs) {
             Image("award")
                 .accessibilityHidden(true)
-            Text(extras.score).style(.badge)
+            Text("\(album.madeUpRating.score)").style(.badge)
             Dot()
                 .padding(.horizontal, Spacing.xs)
-            Text(extras.ratings).style(.badge)
+            Text("\(album.madeUpRating.count.formatted()) Ratings").style(.badge)
         }
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, 6)
-        .background(.white.opacity(0.15), in: .rect(cornerRadius: Radius.small))
+        .background(Color.primary.opacity(0.15), in: .rect(cornerRadius: Radius.small))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The text about the album. Tap it to read all of it.
+struct AlbumAbout: View {
+    let text: String
+    /// Where the text comes from, if it isn't Vinyyl's own.
+    let source: URL?
+    let shortLength: Int
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Button {
+                withAnimation { isOpen.toggle() }
+            } label: {
+                Text(text)
+                    .style(.body)
+                    .lineSpacing(2)
+                    .lineLimit(isOpen ? nil : shortLength)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(isOpen ? "Shows less" : "Shows all of the text")
+            if let source {
+                // Wikipedia's license asks for this line.
+                Link("From Wikipedia, CC BY-SA", destination: source)
+                    .font(.caption)
+                    .underline()
+            }
+        }
     }
 }
 
@@ -76,14 +107,14 @@ private struct Dot: View {
 struct Separator: View {
     var body: some View {
         Rectangle()
-            .fill(.white.opacity(0.12))
+            .fill(Color.primary.opacity(0.12))
             .frame(height: 1)
     }
 }
 
 /// Play, Rate and Add. Only Play works for now.
 struct AlbumButtons: View {
-    /// The color of the text on the white button.
+    /// The color of the text on the Play button.
     let color: Color
     let isPlaying: Bool
     let play: () -> Void
@@ -97,7 +128,7 @@ struct AlbumButtons: View {
                 }
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(.white, in: .capsule)
+                .background(Color.primary, in: .capsule)
                 .contentShape(.capsule)
             }
             .accessibilityLabel(isPlaying ? "Pause album" : "Play album")
@@ -106,7 +137,7 @@ struct AlbumButtons: View {
                 Text("Rate")
                     .style(.button)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(.white.opacity(0.12), in: .capsule)
+                    .background(Color.primary.opacity(0.12), in: .capsule)
                     .contentShape(.capsule)
             }
 
@@ -114,7 +145,7 @@ struct AlbumButtons: View {
                 Image(systemName: "plus")
                     .font(.title3)
                     .frame(width: 48, height: 48)
-                    .background(.white.opacity(0.12), in: .circle)
+                    .background(Color.primary.opacity(0.12), in: .circle)
                     .contentShape(.circle)
             }
             .accessibilityLabel("Add to a shelf")
