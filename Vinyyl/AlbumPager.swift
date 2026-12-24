@@ -3,8 +3,11 @@ import SwiftUI
 /// Albums on small ledges, four to a page. Swipe sideways for more.
 struct AlbumPager: View {
     let pages: [[Album]]
+    @Binding var currentPage: Int?
+    /// Both are false for a moment while records are on their way.
+    let showsCovers: Bool
+    let showsLedges: Bool
     let choose: (Album) -> Void
-    @State private var currentPage: Int? = 0
 
     private let columns = [
         GridItem(.flexible(), spacing: Spacing.xxl),
@@ -22,6 +25,7 @@ struct AlbumPager: View {
                                 albumButton(album)
                             }
                         }
+                        // `ShelfGeometry.wallPose` counts on these spacings.
                         .padding(.horizontal, Spacing.xl)
                         .containerRelativeFrame(.horizontal)
                     }
@@ -34,6 +38,8 @@ struct AlbumPager: View {
             .scrollClipDisabled()
 
             pageDots
+                .opacity(showsLedges ? 1 : 0)
+                .animation(.easeInOut(duration: 0.3), value: showsLedges)
         }
     }
 
@@ -44,8 +50,11 @@ struct AlbumPager: View {
             VStack(spacing: 0) {
                 CoverArt(album: album)
                     .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                    .opacity(showsCovers ? 1 : 0)
                 Ledge()
                     .padding(.horizontal, -Spacing.s)
+                    .opacity(showsLedges ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.3), value: showsLedges)
             }
             .contentShape(.rect)
         }
@@ -76,9 +85,11 @@ struct AlbumPager: View {
 
 /// The dark strip under a record.
 struct Ledge: View {
+    static let height: CGFloat = 4
+
     var body: some View {
         UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
             .fill(Color.ledge)
-            .frame(height: 4)
+            .frame(height: Self.height)
     }
 }

@@ -50,6 +50,8 @@ struct ShelfGeometry: Equatable {
         var scale: CGFloat = 1
         /// How far it slides sideways on screen to make room.
         var slide: CGFloat = 0
+        /// How far it is moved down on screen. Negative is up.
+        var lift: CGFloat = 0
     }
 
     func pose(of index: Int, scroll: CGFloat, opened: Int?) -> Pose {
@@ -65,6 +67,25 @@ struct ShelfGeometry: Equatable {
         return Pose(x: CGFloat(index - opened) * spacing,
                     scale: closedScale,
                     slide: index < opened ? -slide : slide)
+    }
+
+    /// How a record hangs in the grid, exactly where `AlbumPager` shows its cover.
+    /// Records on other pages wait beside the screen.
+    func wallPose(of index: Int, page: Int, resting: Pose) -> Pose {
+        let place = index - page * 4
+        guard (0..<4).contains(place) else {
+            var pose = resting
+            pose.slide += place < 0 ? -width : width
+            return pose
+        }
+        let cover = (width - 2 * Spacing.xl - Spacing.xxl) / 2
+        let column = CGFloat(place % 2), row = CGFloat(place / 2)
+        let middleX = Spacing.xl + cover / 2 + column * (cover + Spacing.xxl)
+        let middleY = cover / 2 + row * (cover + Ledge.height + Spacing.xl)
+        // The front of a record is half its thickness closer to you, so it looks a bit bigger.
+        let closeness = 1 - thickness / 2 / eyeDistance
+        return Pose(x: 0, openness: 1, scale: cover / openSide * closeness,
+                    slide: middleX - width / 2, lift: middleY - side / 2)
     }
 
     /// Places a flat face in 3D, then flattens it the way your eye would see it.
@@ -108,7 +129,7 @@ struct ShelfGeometry: Equatable {
 
         let height = pose.scale * scale * side
         let middleX = width / 2
-        let middleY = side / 2
+        let middleY = side / 2 + pose.lift
         var result = ProjectionTransform()
         result.m11 = runX + middleX * runW
         result.m12 = middleY * runW
