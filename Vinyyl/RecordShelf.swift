@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// Records standing on a shelf, spine towards you. Swipe to browse,
-/// tap one to pull it out, and tap it again to put it on the turntable.
+/// tap one to pull it out, and tap it again to open its page.
 struct RecordShelf: View {
     let albums: [Album]
-    @Binding var selection: Album
+    let choose: (Album) -> Void
 
     /// Which record is in the middle. 2.5 means halfway between the third and fourth.
     @State private var scroll: CGFloat = 0
@@ -12,7 +12,6 @@ struct RecordShelf: View {
     @State private var scrollPosition = ScrollPosition()
     @State private var spacing: CGFloat = 0
     @State private var isSwiping = false
-    @State private var timesPlaced = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Starts a few records in, so there are records on both sides.
@@ -45,7 +44,7 @@ struct RecordShelf: View {
     }
 
     /// Small taps you can feel: one as each record passes the middle,
-    /// one when a record comes out, and a firmer one when it lands.
+    /// and one when a record comes out.
     private var shelfWithTouchFeedback: some View {
         shelfAndCaption
             .sensoryFeedback(trigger: middleIndex) { (_: Int, _: Int) -> SensoryFeedback? in
@@ -54,7 +53,6 @@ struct RecordShelf: View {
             .sensoryFeedback(trigger: opened) { (_: Int?, new: Int?) -> SensoryFeedback? in
                 new == nil ? nil : .impact(weight: .light)
             }
-            .sensoryFeedback(.impact(weight: .medium), trigger: timesPlaced)
     }
 
     private var voiceOverArea: some View {
@@ -63,7 +61,7 @@ struct RecordShelf: View {
             .accessibilityElement()
             .accessibilityLabel("Albums")
             .accessibilityValue(voiceOverValue)
-            .accessibilityHint("Swipe up or down to change record. Double tap to put it on the turntable.")
+            .accessibilityHint("Swipe up or down to change record. Double tap to open the album.")
             .accessibilityAdjustableAction { direction in
                 step(direction == .increment ? 1 : -1)
             }
@@ -144,9 +142,7 @@ struct RecordShelf: View {
 
     private func tap(_ index: Int?) {
         if let index, index == opened {
-            timesPlaced += 1
-            selection = albums[index]
-            open(nil)
+            choose(albums[index])
         } else {
             open(index)
         }
@@ -255,6 +251,5 @@ private struct FaceEffect: GeometryEffect {
 }
 
 #Preview {
-    @Previewable @State var album = SampleData.albums[0]
-    RecordShelf(albums: SampleData.albums, selection: $album)
+    RecordShelf(albums: SampleData.albums) { _ in }
 }

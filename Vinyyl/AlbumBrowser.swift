@@ -11,14 +11,15 @@ enum AlbumLayout: String {
 struct AlbumBrowser: View {
     let albums: [Album]
     let layout: AlbumLayout
-    @Binding var selection: Album
+    /// Runs when you choose an album.
+    let choose: (Album) -> Void
 
     var body: some View {
         switch layout {
         case .shelf:
-            RecordShelf(albums: albums, selection: $selection)
+            RecordShelf(albums: albums, choose: choose)
         case .grid:
-            AlbumPager(pages: pages, selection: $selection)
+            AlbumPager(pages: pages, choose: choose)
         }
     }
 

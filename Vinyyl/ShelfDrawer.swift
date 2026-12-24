@@ -4,7 +4,7 @@ import SwiftUI
 struct ShelfDrawer: View {
     let shelves: [Shelf]
     @Binding var openShelf: Shelf?
-    @Binding var album: Album
+    let choose: (Album) -> Void
     let isOpen: Bool
     let toggle: () -> Void
 
@@ -12,7 +12,7 @@ struct ShelfDrawer: View {
         VStack(spacing: 0) {
             handle
             if let shelf = openShelf {
-                ShelfContents(shelf: shelf, album: $album) {
+                ShelfContents(shelf: shelf, choose: choose) {
                     withAnimation { openShelf = nil }
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -80,7 +80,7 @@ private struct ShelfList: View {
 /// The albums inside one shelf, as a shelf or a grid.
 private struct ShelfContents: View {
     let shelf: Shelf
-    @Binding var album: Album
+    let choose: (Album) -> Void
     let goBack: () -> Void
     /// Remembered separately from the main screen.
     @AppStorage("shelfLayout") private var layout = AlbumLayout.shelf
@@ -109,7 +109,7 @@ private struct ShelfContents: View {
             }
             .padding(.horizontal, Spacing.xl)
 
-            AlbumBrowser(albums: shelf.albums, layout: layout, selection: $album)
+            AlbumBrowser(albums: shelf.albums, layout: layout, choose: choose)
         }
     }
 }

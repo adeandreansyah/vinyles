@@ -3,7 +3,7 @@ import SwiftUI
 /// Albums on small ledges, four to a page. Swipe sideways for more.
 struct AlbumPager: View {
     let pages: [[Album]]
-    @Binding var selection: Album
+    let choose: (Album) -> Void
     @State private var currentPage: Int? = 0
 
     private let columns = [
@@ -38,7 +38,7 @@ struct AlbumPager: View {
 
     private func albumButton(_ album: Album) -> some View {
         Button {
-            selection = album
+            choose(album)
         } label: {
             VStack(spacing: 0) {
                 CoverArt(album: album)
@@ -50,8 +50,7 @@ struct AlbumPager: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(album.title), \(album.artist)")
-        .accessibilityHint("Puts this record on the turntable")
-        .accessibilityAddTraits(selection == album ? .isSelected : [])
+        .accessibilityHint("Opens the album")
     }
 
     private var pageDots: some View {

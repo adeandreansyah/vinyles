@@ -5,8 +5,10 @@ import SwiftUI
 struct HomeScreen: View {
     /// Remembered between launches.
     @AppStorage("albumLayout") private var layout = AlbumLayout.shelf
-    @State private var album = SampleData.albums[0]
-    @State private var isPlaying = false
+    @State private var nowPlaying = NowPlaying(album: SampleData.albums[0],
+                                               song: SampleData.albums[0].songs[0])
+    /// The album whose page is open.
+    @State private var openAlbum: Album?
 
     @State private var openShelf: Shelf?
     @State private var isDrawerOpen = false
@@ -14,6 +16,16 @@ struct HomeScreen: View {
     @State private var scrollPosition = ScrollPosition()
 
     var body: some View {
+        NavigationStack {
+            home
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .navigationDestination(item: $openAlbum) { album in
+                    AlbumScreen(album: album, nowPlaying: $nowPlaying)
+                }
+        }
+    }
+
+    private var home: some View {
         GeometryReader { proxy in
             page(DrawerGeometry(
                 viewHeight: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom,
@@ -29,7 +41,7 @@ struct HomeScreen: View {
     private func page(_ drawer: DrawerGeometry) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                home(drawer)
+                mainScreen(drawer)
                 shelves(drawer)
             }
         }
@@ -54,7 +66,7 @@ struct HomeScreen: View {
         ShelfDrawer(
             shelves: SampleData.shelves,
             openShelf: $openShelf,
-            album: placingAlbum(drawer),
+            choose: { openAlbum = $0 },
             isOpen: isDrawerOpen,
             toggle: { move(drawer, open: !isDrawerOpen) }
         )
@@ -63,18 +75,18 @@ struct HomeScreen: View {
         .background { DrawerBackground() }
     }
 
-    private func home(_ drawer: DrawerGeometry) -> some View {
+    private func mainScreen(_ drawer: DrawerGeometry) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: Spacing.xl) {
                 HomeHeader(layout: $layout)
-                AlbumBrowser(albums: SampleData.albums, layout: layout, selection: $album)
+                AlbumBrowser(albums: SampleData.albums, layout: layout) { openAlbum = $0 }
             }
             .padding(.bottom, Spacing.xxl)
             .background { BackgroundRings() }
             .zIndex(1) // Keeps the record's glow behind the albums.
 
             Spacer(minLength: 0)
-            Turntable(album: album, isPlaying: $isPlaying)
+            Turntable(nowPlaying: $nowPlaying)
         }
         .padding(.top, drawer.topInset)
         .frame(minHeight: drawer.minimumHomeHeight)
@@ -92,16 +104,6 @@ struct HomeScreen: View {
                 .scaleEffect(size, anchor: .top)
                 .opacity(fade)
                 .offset(y: covered)
-        }
-    }
-
-    /// Choosing a record inside a shelf closes the drawer, so you see it land.
-    private func placingAlbum(_ drawer: DrawerGeometry) -> Binding<Album> {
-        Binding {
-            album
-        } set: { newAlbum in
-            album = newAlbum
-            move(drawer, open: false)
         }
     }
 

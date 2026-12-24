@@ -1,0 +1,259 @@
+import SwiftUI
+
+/// An album's page. New albums are sealed: peel the strip to open them.
+/// Choosing a song sends the record from its sleeve to the turntable.
+struct AlbumScreen: View {
+    let album: Album
+    @Binding var nowPlaying: NowPlaying
+
+    @AppStorage("openedAlbums") private var openedAlbums = OpenedAlbums()
+    @State private var isJustOpened = false
+    @State private var record = RecordPlace.sleeve
+    @State private var cover = CGRect.zero
+    @State private var playerHeight: CGFloat = 0
+    @State private var timesLanded = 0
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Where the record is on its way to the turntable.
+    private enum RecordPlace {
+        case sleeve, pulledOut, turntable
+    }
+
+    private var isSealed: Bool { !isJustOpened && !openedAlbums.contains(album) }
+    private var colors: AlbumColors { AlbumColors(album: album) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                content(width: proxy.size.width)
+                if !isSealed {
+                    player(in: proxy)
+                }
+            }
+            .coordinateSpace(.named("page"))
+        }
+        .background { background }
+        .foregroundStyle(.white)
+        .sensoryFeedback(.impact(weight: .medium), trigger: timesLanded)
+        .toolbar { toolbarButtons }
+        // While the album is sealed, swiping right peels it instead of going back.
+        .navigationBarBackButtonHidden(isSealed)
+        .toolbarRole(.editor)
+        .toolbarBackground(colors.top, for: .navigationBar)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .tint(.white)
+        .onAppear {
+            if !isSealed, nowPlaying.album == album { record = .turntable }
+        }
+    }
+
+    private var background: some View {
+        LinearGradient(colors: [colors.top, colors.bottom], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .bottom)
+            .background { colors.top.ignoresSafeArea() }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarButtons: some ToolbarContent {
+        if isSealed {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.backward")
+                }
+                .accessibilityLabel("Back")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            // Not connected yet.
+            Button {} label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("More")
+        }
+    }
+
+    // MARK: The page
+
+    private func content(width: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                AlbumInfo(album: album)
+                    .padding(.horizontal, Spacing.l)
+                    .padding(.top, Spacing.l)
+                sleeve(width: width)
+                    .padding(.horizontal, Spacing.l)
+                    .padding(.vertical, Spacing.xl)
+                Text(album.about)
+                    .style(.body)
+                    .lineSpacing(2)
+                    .foregroundStyle(colors.quietText)
+                    .lineLimit(isSealed ? nil : 2)
+                    .padding(.horizontal, Spacing.l)
+                if !isSealed {
+                    openedContent
+                        .transition(.opacity)
+                }
+                ReleaseDetails(album: album)
+                    .foregroundStyle(colors.quietText)
+                    .padding(.horizontal, Spacing.l)
+                    .padding(.vertical, Spacing.xl)
+            }
+        }
+        .scrollIndicators(.hidden)
+        // Leaves room to scroll the last lines out from behind the record.
+        .contentMargins(.bottom, record == .sleeve ? 0 : playerHeight + discSize(width) / 2,
+                        for: .scrollContent)
+    }
+
+    @ViewBuilder
+    private var openedContent: some View {
+        Separator()
+            .padding(.top, Spacing.l)
+        AlbumButtons(color: colors.bottom, isPlaying: isPlayingThisAlbum) {
+            if record == .turntable {
+                nowPlaying.isPlaying.toggle()
+            } else {
+                play(album.songs[0])
+            }
+        }
+        .padding(.horizontal, Spacing.l)
+        .padding(.vertical, Spacing.xl)
+        ForEach(album.songs) { song in
+            SongRow(song: song, isCurrent: record != .sleeve && nowPlaying.song == song,
+                    quietText: colors.quietText) {
+                play(song)
+            }
+        }
+    }
+
+    private var isPlayingThisAlbum: Bool {
+        record != .sleeve && nowPlaying.isPlaying
+    }
+
+    // MARK: The cover and its record
+
+    /// The cover, with the record sticking out behind it once it is open.
+    private func sleeve(width: CGFloat) -> some View {
+        let side = isSealed ? width - Spacing.l * 2 : width * 0.636
+        let size = sleeveDiscSize(side)
+        return SealedCover(album: album, colors: colors, isSealed: isSealed, side: side) {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.2)) {
+                isJustOpened = true
+            }
+            openedAlbums.insert(album)
+        }
+        .background {
+            RecordDisc(album: album)
+                .frame(width: size, height: size)
+                .offset(x: discOffset(side: side, size: size))
+                .opacity(record == .turntable ? 0 : 1)
+                .animation(nil, value: record == .turntable)
+                .accessibilityHidden(true)
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("page")) } action: { cover = $0 }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// How far the record sticks out: hidden, half out, or all the way out.
+    private func discOffset(side: CGFloat, size: CGFloat) -> CGFloat {
+        if isSealed { return 0 }
+        return record == .sleeve ? side * 0.44 : (side + size) / 2
+    }
+
+    private func sleeveDiscSize(_ side: CGFloat) -> CGFloat { side * 0.935 }
+
+    /// The size of the record on the turntable.
+    private func discSize(_ width: CGFloat) -> CGFloat { width * 0.64 }
+
+    // MARK: The turntable
+
+    private func player(in proxy: GeometryProxy) -> some View {
+        let width = proxy.size.width
+        // The record stands in the slot at the top of the player.
+        let slot = proxy.size.height - playerHeight + AlbumPlayer.slotInset
+        let size = discSize(width)
+        let isLanded = record == .turntable
+        let startSize = sleeveDiscSize(cover.width)
+
+        return ZStack(alignment: .bottom) {
+            AlbumPlayer(nowPlaying: $nowPlaying)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { playerHeight = $0 }
+                .offset(y: record == .sleeve ? playerHeight + 300 : 0)
+                .accessibilityHidden(record == .sleeve)
+
+            Color.clear
+                .overlay {
+                    RecordDisc(album: album)
+                        .frame(width: size, height: size)
+                        .opacity(isLanded ? 1 : 0)
+                        .animation(nil, value: isLanded)
+                        .scaleEffect(isLanded ? 1 : startSize / size)
+                        .rotationEffect(.degrees(isLanded ? 360 : 0))
+                        .position(x: isLanded ? width / 2 : cover.maxX + startSize / 2,
+                                  y: isLanded ? slot : cover.midY)
+                }
+                .frame(height: max(0, slot))
+                .clipped() // The lower half disappears into the slot.
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func play(_ song: Song) {
+        nowPlaying = NowPlaying(album: album, song: song, isPlaying: true)
+        guard record == .sleeve else { return }
+        guard !reduceMotion else {
+            record = .turntable
+            timesLanded += 1
+            return
+        }
+        // First out of the sleeve, then over to the turntable.
+        withAnimation(.easeInOut(duration: 0.35)) {
+            record = .pulledOut
+        } completion: {
+            withAnimation(.spring(duration: 0.7, bounce: 0.2), completionCriteria: .logicallyComplete) {
+                record = .turntable
+            } completion: {
+                timesLanded += 1
+            }
+        }
+    }
+}
+
+/// The player at the bottom of the page, with the slot the record stands in.
+private struct AlbumPlayer: View {
+    @Binding var nowPlaying: NowPlaying
+
+    /// From the top of the panel to the slot.
+    static let slotInset = Spacing.s
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(.black)
+                .frame(height: 8)
+                .containerRelativeFrame(.horizontal) { width, _ in width * 0.73 }
+                .padding(.top, Self.slotInset)
+                .accessibilityHidden(true)
+            PlayerBar(nowPlaying: $nowPlaying)
+        }
+        .frame(maxWidth: .infinity)
+        .foregroundStyle(Color.primary)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: Radius.medium, topTrailingRadius: Radius.medium)
+                .fill(.regularMaterial)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        // Light, like the design, so its text is dark.
+        .environment(\.colorScheme, .light)
+    }
+}
+
+#Preview("Sealed") {
+    @Previewable @State var nowPlaying = NowPlaying(album: SampleData.albums[1],
+                                                    song: SampleData.albums[1].songs[0])
+    NavigationStack {
+        AlbumScreen(album: SampleData.albums[0], nowPlaying: $nowPlaying)
+    }
+}

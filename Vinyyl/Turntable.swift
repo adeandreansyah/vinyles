@@ -2,14 +2,15 @@ import SwiftUI
 
 /// The record, its glow, and the player controls.
 struct Turntable: View {
-    let album: Album
-    @Binding var isPlaying: Bool
+    @Binding var nowPlaying: NowPlaying
+
+    private var album: Album { nowPlaying.album }
 
     var body: some View {
         VStack(spacing: 0) {
             HalfRecord(album: album)
                 .zIndex(1) // The record sits in front of the player panel.
-            PlayerBar(album: album, isPlaying: $isPlaying)
+            PlayerBar(nowPlaying: $nowPlaying)
                 .background {
                     UnevenRoundedRectangle(topLeadingRadius: Radius.large,
                                            topTrailingRadius: Radius.large)
@@ -193,9 +194,8 @@ private struct PinkMarble: View {
 }
 
 /// Song, artist and buttons.
-private struct PlayerBar: View {
-    let album: Album
-    @Binding var isPlaying: Bool
+struct PlayerBar: View {
+    @Binding var nowPlaying: NowPlaying
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -206,13 +206,13 @@ private struct PlayerBar: View {
 
         layout {
             HStack(spacing: Spacing.m) {
-                CoverArt(album: album, showsTitle: false)
+                CoverArt(album: nowPlaying.album, showsTitle: false)
                     .frame(width: 36, height: 36)
                     .clipShape(.rect(cornerRadius: Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text(album.song).style(.title)
-                    Text(album.artist).style(.caption).foregroundStyle(.secondary)
+                    Text(nowPlaying.song.title).style(.title)
+                    Text(nowPlaying.album.artist).style(.caption).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -221,9 +221,9 @@ private struct PlayerBar: View {
             HStack(spacing: 0) {
                 // Previous and next are not connected yet.
                 controlButton("Previous song", symbol: "backward.end.fill", font: .body) {}
-                controlButton(isPlaying ? "Pause" : "Play",
-                              symbol: isPlaying ? "pause.fill" : "play.fill", font: .title2) {
-                    isPlaying.toggle()
+                controlButton(nowPlaying.isPlaying ? "Pause" : "Play",
+                              symbol: nowPlaying.isPlaying ? "pause.fill" : "play.fill", font: .title2) {
+                    nowPlaying.isPlaying.toggle()
                 }
                 controlButton("Next song", symbol: "forward.end.fill", font: .body) {}
             }

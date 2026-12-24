@@ -1,0 +1,209 @@
+import SwiftUI
+
+// The smaller parts of the album page.
+
+/// Title, artist, sound quality and ratings.
+struct AlbumInfo: View {
+    let album: Album
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.l) {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                Text(album.title)
+                    .style(.albumTitle)
+                    .accessibilityAddTraits(.isHeader)
+                Text(album.artist).style(.body)
+                HStack(spacing: Spacing.s) {
+                    Text(album.genre).style(.badge)
+                    Dot()
+                    Text(album.year).style(.badge)
+                    Dot()
+                    Image("dolby-atmos")
+                        .accessibilityLabel("Dolby Atmos")
+                    Dot()
+                    HStack(spacing: 1) {
+                        Image("lossless-mark")
+                            .accessibilityHidden(true)
+                        Image("lossless")
+                            .accessibilityLabel("Lossless")
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+
+            HStack(spacing: Spacing.xs) {
+                Image("award")
+                    .accessibilityHidden(true)
+                Text(album.score).style(.badge)
+                Dot()
+                    .padding(.horizontal, Spacing.xs)
+                Text(album.ratings).style(.badge)
+            }
+            .padding(.horizontal, Spacing.s)
+            .padding(.vertical, 6)
+            .background(.white.opacity(0.15), in: .rect(cornerRadius: Radius.small))
+            .accessibilityElement(children: .combine)
+        }
+        // The logos can't grow, so the text beside them stops growing too.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+}
+
+/// The small dot between details.
+private struct Dot: View {
+    var body: some View {
+        Circle()
+            .frame(width: 3, height: 3)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A thin line.
+struct Separator: View {
+    var body: some View {
+        Rectangle()
+            .fill(.white.opacity(0.12))
+            .frame(height: 1)
+    }
+}
+
+/// Play, Rate and Add. Only Play works for now.
+struct AlbumButtons: View {
+    /// The color of the text on the white button.
+    let color: Color
+    let isPlaying: Bool
+    let play: () -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            Button(action: play) {
+                HStack(spacing: Spacing.s) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    Text(isPlaying ? "Pause" : "Play").style(.button)
+                }
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(.white, in: .capsule)
+                .contentShape(.capsule)
+            }
+            .accessibilityLabel(isPlaying ? "Pause album" : "Play album")
+
+            Button {} label: {
+                Text("Rate")
+                    .style(.button)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(.white.opacity(0.12), in: .capsule)
+                    .contentShape(.capsule)
+            }
+
+            Button {} label: {
+                Image(systemName: "plus")
+                    .font(.title3)
+                    .frame(width: 48, height: 48)
+                    .background(.white.opacity(0.12), in: .circle)
+                    .contentShape(.circle)
+            }
+            .accessibilityLabel("Add to a shelf")
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+/// One song in the list.
+struct SongRow: View {
+    let song: Song
+    let isCurrent: Bool
+    let quietText: Color
+    let play: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: play) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.l) {
+                    number
+                        .foregroundStyle(quietText)
+                        .frame(minWidth: 25)
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        HStack(spacing: Spacing.xs) {
+                            Text(song.title).style(.body)
+                            if song.isExplicit {
+                                Image(systemName: "e.square.fill")
+                                    .font(.subheadline)
+                                    .foregroundStyle(quietText)
+                                    .accessibilityLabel("Explicit")
+                            }
+                        }
+                        if let guest = song.guest {
+                            Text(guest).style(.body).foregroundStyle(quietText)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 51, alignment: .leading)
+                .padding(.vertical, song.guest == nil ? 0 : Spacing.s)
+                .contentShape(.rect)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+
+            // Not connected yet.
+            Button {} label: {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(quietText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("More for \(song.title)")
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, Spacing.l)
+        .padding(.trailing, Spacing.xs)
+        .overlay(alignment: .top) {
+            if song.id > 1 {
+                Separator()
+                    .padding(.leading, 57) // Lines up with the song titles.
+            }
+        }
+    }
+
+    /// The song's number, or a small wave for the one on the turntable.
+    @ViewBuilder
+    private var number: some View {
+        if isCurrent {
+            Image(systemName: "waveform").font(.subheadline)
+        } else {
+            Text("\(song.id)").style(.bodyStrong)
+        }
+    }
+}
+
+/// Release date, length and copyright.
+struct ReleaseDetails: View {
+    let album: Album
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(spacing: Spacing.s) {
+                Image("apple-digital-master")
+                    .accessibilityHidden(true)
+                Text("Apple Digital Master").style(.body)
+            }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(album.releaseDate).style(.body)
+                Text("\(album.songs.count) songs, \(length)").style(.body)
+                HStack(spacing: Spacing.xs) {
+                    Image(systemName: "p.circle")
+                        .font(.caption)
+                        .accessibilityHidden(true)
+                    Text("\(album.year) \(album.artist)").style(.body)
+                }
+            }
+        }
+    }
+
+    private var length: String {
+        let seconds = album.songs.reduce(0) { $0 + $1.seconds }
+        return Duration.seconds(seconds)
+            .formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
+}
