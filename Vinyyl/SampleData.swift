@@ -1,28 +1,39 @@
 import SwiftUI
 
-// Made-up content so the screen has something to show.
-// Your real Apple Music albums replace this in step 2 of the plan.
+// What an album, a song and a shelf are, and made-up ones for the simulator.
+// On your iPhone, MusicLibrary fills these in from Apple Music.
 
 struct Album: Identifiable, Hashable {
     let id: Int
     let title: String
     let artist: String
-    let songs: [Song]
+    /// Empty until the album is opened. See `MusicLibrary.withSongs`.
+    var songs: [Song]
     /// Colors for the stand-in cover.
     let colors: [Color]
     var vinyl: Vinyl = .coverColor
 
-    // Shown on the album page.
-    var genre = "Pop"
-    var releaseDate = "August 23, 2019"
-    var year = "2019"
-    var score = "90"
-    var ratings = "24,407 Ratings"
-    var about = """
-        This is where the story of the album goes. It says who made it, what it \
-        sounds like, and why it matters. Your real albums bring their own text \
-        from Apple Music, so this one is only here to fill the space.
-        """
+    /// Its number in your Apple Music library. Made-up albums have none.
+    var libraryID: UInt64?
+    /// True if you have listened to any of its songs in Apple Music.
+    var hasBeenPlayed = false
+
+    // Shown on the album page. Anything unknown is left out.
+    var genre: String?
+    var releaseDate: String?
+    var year: String?
+    /// Details Apple does not share with apps that only read your library.
+    var extras: Extras?
+
+    struct Extras: Hashable {
+        var score = "90"
+        var ratings = "24,407 Ratings"
+        var about = """
+            This is where the story of the album goes. It says who made it, what it \
+            sounds like, and why it matters. This made-up text is only here to fill \
+            the space.
+            """
+    }
 
     enum Vinyl {
         /// Colored like the cover.
@@ -44,6 +55,11 @@ struct Song: Identifiable, Hashable {
     var guest: String?
     var isExplicit = true
     let seconds: Int
+    /// Its number in your Apple Music library.
+    var libraryID: UInt64?
+
+    /// For an album without songs.
+    static let none = Song(id: 0, title: "No song", isExplicit: false, seconds: 0)
 }
 
 /// What is on the turntable.
@@ -63,7 +79,16 @@ struct Shelf: Identifiable {
 }
 
 enum SampleData {
-    static let albums: [Album] = [
+    static let albums: [Album] = plainAlbums.map {
+        var album = $0
+        album.genre = "Pop"
+        album.releaseDate = "August 23, 2019"
+        album.year = "2019"
+        album.extras = Album.Extras()
+        return album
+    }
+
+    private static let plainAlbums: [Album] = [
         Album(id: 1, title: "you seem pretty sad for a girl so in love", artist: "Olivia Rodrigo",
               songs: songs(first: "the cure"), colors: [rgb(0x9DBAC0), rgb(0x5F8A9E)], vinyl: .pinkMarble),
         Album(id: 2, title: "Album 2", artist: "Artist Name", songs: songs(),

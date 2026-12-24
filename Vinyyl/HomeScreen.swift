@@ -3,10 +3,11 @@ import SwiftUI
 /// The main screen: header, albums, and the record with its player.
 /// Swipe up to pull the drawer with your shelves over it.
 struct HomeScreen: View {
+    let library: MusicLibrary
+    let player: Player
+
     /// Remembered between launches.
     @AppStorage("albumLayout") private var layout = AlbumLayout.shelf
-    @State private var nowPlaying = NowPlaying(album: SampleData.albums[0],
-                                               song: SampleData.albums[0].songs[0])
     /// The album whose page is open.
     @State private var openAlbum: Album?
 
@@ -20,9 +21,20 @@ struct HomeScreen: View {
             home
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(item: $openAlbum) { album in
-                    AlbumScreen(album: album, nowPlaying: $nowPlaying)
+                    AlbumScreen(album: album, player: player)
                 }
         }
+        .alert("Can't Play This Song", isPresented: hasProblem) {} message: {
+            Text(player.problem ?? "")
+        }
+    }
+
+    private var hasProblem: Binding<Bool> {
+        Binding { player.problem != nil } set: { if !$0 { player.problem = nil } }
+    }
+
+    private func open(_ album: Album) {
+        openAlbum = library.withSongs(album)
     }
 
     private var home: some View {
@@ -64,9 +76,9 @@ struct HomeScreen: View {
 
     private func shelves(_ drawer: DrawerGeometry) -> some View {
         ShelfDrawer(
-            shelves: SampleData.shelves,
+            shelves: library.shelves,
             openShelf: $openShelf,
-            choose: { openAlbum = $0 },
+            choose: open,
             isOpen: isDrawerOpen,
             toggle: { move(drawer, open: !isDrawerOpen) }
         )
@@ -79,14 +91,14 @@ struct HomeScreen: View {
         VStack(spacing: 0) {
             VStack(spacing: Spacing.xl) {
                 HomeHeader(layout: $layout)
-                AlbumBrowser(albums: SampleData.albums, layout: layout) { openAlbum = $0 }
+                AlbumBrowser(albums: library.albums, layout: layout, choose: open)
             }
             .padding(.bottom, Spacing.xxl)
             .background { BackgroundRings() }
             .zIndex(1) // Keeps the record's glow behind the albums.
 
             Spacer(minLength: 0)
-            Turntable(nowPlaying: $nowPlaying)
+            Turntable(player: player)
         }
         .padding(.top, drawer.topInset)
         .frame(minHeight: drawer.minimumHomeHeight)
@@ -155,15 +167,15 @@ private struct BackgroundRings: View {
 }
 
 #Preview("Light") {
-    HomeScreen()
+    RootScreen()
 }
 
 #Preview("Dark") {
-    HomeScreen()
+    RootScreen()
         .preferredColorScheme(.dark)
 }
 
 #Preview("Largest text") {
-    HomeScreen()
+    RootScreen()
         .environment(\.dynamicTypeSize, .accessibility5)
 }

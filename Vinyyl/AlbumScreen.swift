@@ -4,7 +4,7 @@ import SwiftUI
 /// Choosing a song sends the record from its sleeve to the turntable.
 struct AlbumScreen: View {
     let album: Album
-    @Binding var nowPlaying: NowPlaying
+    let player: Player
 
     @AppStorage("openedAlbums") private var openedAlbums = OpenedAlbums()
     @State private var isJustOpened = false
@@ -20,7 +20,11 @@ struct AlbumScreen: View {
         case sleeve, pulledOut, turntable
     }
 
-    private var isSealed: Bool { !isJustOpened && !openedAlbums.contains(album) }
+    private var nowPlaying: NowPlaying { player.nowPlaying }
+    /// Only albums you have never listened to are sealed.
+    private var isSealed: Bool {
+        !isJustOpened && !album.hasBeenPlayed && !openedAlbums.contains(album)
+    }
     private var colors: AlbumColors { AlbumColors(album: album) }
 
     var body: some View {
@@ -44,7 +48,7 @@ struct AlbumScreen: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .tint(.white)
         .onAppear {
-            if !isSealed, nowPlaying.album == album { record = .turntable }
+            if !isSealed, nowPlaying.album.id == album.id { record = .turntable }
         }
     }
 
@@ -86,12 +90,14 @@ struct AlbumScreen: View {
                 sleeve(width: width)
                     .padding(.horizontal, Spacing.l)
                     .padding(.vertical, Spacing.xl)
-                Text(album.about)
-                    .style(.body)
-                    .lineSpacing(2)
-                    .foregroundStyle(colors.quietText)
-                    .lineLimit(isSealed ? nil : 2)
-                    .padding(.horizontal, Spacing.l)
+                if let about = album.extras?.about {
+                    Text(about)
+                        .style(.body)
+                        .lineSpacing(2)
+                        .foregroundStyle(colors.quietText)
+                        .lineLimit(isSealed ? nil : 2)
+                        .padding(.horizontal, Spacing.l)
+                }
                 if !isSealed {
                     openedContent
                         .transition(.opacity)
@@ -114,9 +120,9 @@ struct AlbumScreen: View {
             .padding(.top, Spacing.l)
         AlbumButtons(color: colors.bottom, isPlaying: isPlayingThisAlbum) {
             if record == .turntable {
-                nowPlaying.isPlaying.toggle()
-            } else {
-                play(album.songs[0])
+                player.togglePlaying()
+            } else if let first = album.songs.first {
+                play(first)
             }
         }
         .padding(.horizontal, Spacing.l)
@@ -179,7 +185,7 @@ struct AlbumScreen: View {
         let startSize = sleeveDiscSize(cover.width)
 
         return ZStack(alignment: .bottom) {
-            AlbumPlayer(nowPlaying: $nowPlaying)
+            AlbumPlayer(player: player)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { playerHeight = $0 }
                 .offset(y: record == .sleeve ? playerHeight + 300 : 0)
                 .accessibilityHidden(record == .sleeve)
@@ -204,10 +210,15 @@ struct AlbumScreen: View {
     }
 
     private func play(_ song: Song) {
-        nowPlaying = NowPlaying(album: album, song: song, isPlaying: true)
-        guard record == .sleeve else { return }
+        player.choose(song, on: album)
+        guard record == .sleeve else {
+            // Already on the turntable. On its way there, it starts by itself.
+            if record == .turntable { player.start() }
+            return
+        }
         guard !reduceMotion else {
             record = .turntable
+            player.start()
             timesLanded += 1
             return
         }
@@ -219,6 +230,7 @@ struct AlbumScreen: View {
                 record = .turntable
             } completion: {
                 timesLanded += 1
+                player.start() // The music starts when the record lands.
             }
         }
     }
@@ -318,7 +330,7 @@ private struct TopButtonIcon: View {
 
 /// The player at the bottom of the page, with the slot the record stands in.
 private struct AlbumPlayer: View {
-    @Binding var nowPlaying: NowPlaying
+    let player: Player
 
     /// From the top of the panel to the slot.
     static let slotInset = Spacing.s
@@ -331,7 +343,7 @@ private struct AlbumPlayer: View {
                 .containerRelativeFrame(.horizontal) { width, _ in width * 0.73 }
                 .padding(.top, Self.slotInset)
                 .accessibilityHidden(true)
-            PlayerBar(nowPlaying: $nowPlaying)
+            PlayerBar(player: player)
         }
         .frame(maxWidth: .infinity)
         .foregroundStyle(Color.primary)
@@ -346,9 +358,10 @@ private struct AlbumPlayer: View {
 }
 
 #Preview("Sealed") {
-    @Previewable @State var nowPlaying = NowPlaying(album: SampleData.albums[1],
-                                                    song: SampleData.albums[1].songs[0])
+    @Previewable @State var library = MusicLibrary(usesSamples: true)
     NavigationStack {
-        AlbumScreen(album: SampleData.albums[0], nowPlaying: $nowPlaying)
+        if let player = library.player {
+            AlbumScreen(album: SampleData.albums[2], player: player)
+        }
     }
 }

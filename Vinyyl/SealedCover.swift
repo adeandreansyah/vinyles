@@ -18,7 +18,7 @@ struct SealedCover: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        CoverArt(album: album)
+        CoverArt(album: album, size: .large)
             .overlay {
                 if isSealed {
                     PlasticWrap(album: album, progress: pull / side)
@@ -176,7 +176,7 @@ private struct PlasticWrap: View, Animatable {
     }
 
     var body: some View {
-        let photo = UIImage(named: "plastic-\((album.id - 1) % Self.photoCount + 1)")
+        let photo = UIImage(named: "plastic-\(Int((album.id - 1).magnitude % UInt(Self.photoCount)) + 1)")
         Canvas { context, size in
             let drawing = PlasticDrawing(tear: PlasticTear(progress: progress), side: size.width)
             // The last scraps fade as they slip off.

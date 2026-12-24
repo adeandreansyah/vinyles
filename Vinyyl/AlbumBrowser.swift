@@ -15,12 +15,16 @@ struct AlbumBrowser: View {
     let choose: (Album) -> Void
 
     var body: some View {
-        switch layout {
-        case .shelf:
-            RecordShelf(albums: albums, choose: choose)
-        case .grid:
-            AlbumPager(pages: pages, choose: choose)
+        Group {
+            switch layout {
+            case .shelf:
+                RecordShelf(albums: albums, choose: choose)
+            case .grid:
+                AlbumPager(pages: pages, choose: choose)
+            }
         }
+        // Start fresh when albums were added or removed.
+        .id(albums.map(\.id))
     }
 
     /// The albums in groups of four: one group per page.

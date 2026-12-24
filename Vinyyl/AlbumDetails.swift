@@ -14,38 +14,52 @@ struct AlbumInfo: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(album.artist).style(.body)
                 HStack(spacing: Spacing.s) {
-                    Text(album.genre).style(.badge)
-                    Dot()
-                    Text(album.year).style(.badge)
-                    Dot()
-                    Image("dolby-atmos")
-                        .accessibilityLabel("Dolby Atmos")
-                    Dot()
-                    HStack(spacing: 1) {
-                        Image("lossless-mark")
-                            .accessibilityHidden(true)
-                        Image("lossless")
-                            .accessibilityLabel("Lossless")
+                    if let genre = album.genre {
+                        Text(genre).style(.badge)
                     }
+                    if album.genre != nil, album.year != nil { Dot() }
+                    if let year = album.year {
+                        Text(year).style(.badge)
+                    }
+                    if album.extras != nil { soundQuality }
                 }
                 .accessibilityElement(children: .combine)
             }
-
-            HStack(spacing: Spacing.xs) {
-                Image("award")
-                    .accessibilityHidden(true)
-                Text(album.score).style(.badge)
-                Dot()
-                    .padding(.horizontal, Spacing.xs)
-                Text(album.ratings).style(.badge)
+            if let extras = album.extras {
+                ratings(extras)
             }
-            .padding(.horizontal, Spacing.s)
-            .padding(.vertical, 6)
-            .background(.white.opacity(0.15), in: .rect(cornerRadius: Radius.small))
-            .accessibilityElement(children: .combine)
         }
         // The logos can't grow, so the text beside them stops growing too.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    @ViewBuilder
+    private var soundQuality: some View {
+        Dot()
+        Image("dolby-atmos")
+            .accessibilityLabel("Dolby Atmos")
+        Dot()
+        HStack(spacing: 1) {
+            Image("lossless-mark")
+                .accessibilityHidden(true)
+            Image("lossless")
+                .accessibilityLabel("Lossless")
+        }
+    }
+
+    private func ratings(_ extras: Album.Extras) -> some View {
+        HStack(spacing: Spacing.xs) {
+            Image("award")
+                .accessibilityHidden(true)
+            Text(extras.score).style(.badge)
+            Dot()
+                .padding(.horizontal, Spacing.xs)
+            Text(extras.ratings).style(.badge)
+        }
+        .padding(.horizontal, Spacing.s)
+        .padding(.vertical, 6)
+        .background(.white.opacity(0.15), in: .rect(cornerRadius: Radius.small))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -183,19 +197,25 @@ struct ReleaseDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: Spacing.s) {
-                Image("apple-digital-master")
-                    .accessibilityHidden(true)
-                Text("Apple Digital Master").style(.body)
+            if album.extras != nil {
+                HStack(spacing: Spacing.s) {
+                    Image("apple-digital-master")
+                        .accessibilityHidden(true)
+                    Text("Apple Digital Master").style(.body)
+                }
             }
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text(album.releaseDate).style(.body)
-                Text("\(album.songs.count) songs, \(length)").style(.body)
-                HStack(spacing: Spacing.xs) {
-                    Image(systemName: "p.circle")
-                        .font(.caption)
-                        .accessibilityHidden(true)
-                    Text("\(album.year) \(album.artist)").style(.body)
+                if let releaseDate = album.releaseDate {
+                    Text(releaseDate).style(.body)
+                }
+                Text("\(album.songs.count) \(album.songs.count == 1 ? "song" : "songs"), \(length)").style(.body)
+                if album.extras != nil, let year = album.year {
+                    HStack(spacing: Spacing.xs) {
+                        Image(systemName: "p.circle")
+                            .font(.caption)
+                            .accessibilityHidden(true)
+                        Text("\(year) \(album.artist)").style(.body)
+                    }
                 }
             }
         }

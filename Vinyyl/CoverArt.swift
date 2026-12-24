@@ -1,16 +1,17 @@
 import SwiftUI
 
-/// A square album cover. Uses your image from Assets if there is one,
-/// and otherwise draws a stand-in.
+/// A square album cover: the real one from Apple Music, or an image from
+/// Assets for made-up albums. Draws a stand-in if there is neither.
 struct CoverArt: View {
     let album: Album
     var showsTitle = true
+    var size = ArtworkStore.Size.regular
 
     var body: some View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image = UIImage(named: album.coverImageName) {
+                if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -19,6 +20,11 @@ struct CoverArt: View {
                 }
             }
             .clipped()
+            .task(id: album.id) { await ArtworkStore.load(album, size: size) }
+    }
+
+    private var image: UIImage? {
+        album.libraryID == nil ? UIImage(named: album.coverImageName) : ArtworkStore.artwork(for: album).image
     }
 
     private var standIn: some View {

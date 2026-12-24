@@ -2,15 +2,15 @@ import SwiftUI
 
 /// The record, its glow, and the player controls.
 struct Turntable: View {
-    @Binding var nowPlaying: NowPlaying
+    let player: Player
 
-    private var album: Album { nowPlaying.album }
+    private var album: Album { player.nowPlaying.album }
 
     var body: some View {
         VStack(spacing: 0) {
             HalfRecord(album: album)
                 .zIndex(1) // The record sits in front of the player panel.
-            PlayerBar(nowPlaying: $nowPlaying)
+            PlayerBar(player: player)
                 .background {
                     UnevenRoundedRectangle(topLeadingRadius: Radius.large,
                                            topTrailingRadius: Radius.large)
@@ -74,7 +74,7 @@ struct RecordDisc: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size.width
-            if let image = UIImage(named: album.vinylImageName) {
+            if album.libraryID == nil, let image = UIImage(named: album.vinylImageName) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -195,8 +195,10 @@ private struct PinkMarble: View {
 
 /// Song, artist and buttons.
 struct PlayerBar: View {
-    @Binding var nowPlaying: NowPlaying
+    let player: Player
     @Environment(\.dynamicTypeSize) private var textSize
+
+    private var nowPlaying: NowPlaying { player.nowPlaying }
 
     var body: some View {
         // With very large text, the buttons move below the song title.
@@ -211,21 +213,25 @@ struct PlayerBar: View {
                     .clipShape(.rect(cornerRadius: Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text(nowPlaying.song.title).style(.title)
-                    Text(nowPlaying.album.artist).style(.caption).foregroundStyle(.secondary)
+                    Text(nowPlaying.song.title).style(.title).lineLimit(2)
+                    Text(nowPlaying.album.artist).style(.caption).lineLimit(1)
+                        .foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 0) {
-                // Previous and next are not connected yet.
-                controlButton("Previous song", symbol: "backward.end.fill", font: .body) {}
+                controlButton("Previous song", symbol: "backward.end.fill", font: .body) {
+                    player.previous()
+                }
                 controlButton(nowPlaying.isPlaying ? "Pause" : "Play",
                               symbol: nowPlaying.isPlaying ? "pause.fill" : "play.fill", font: .title2) {
-                    nowPlaying.isPlaying.toggle()
+                    player.togglePlaying()
                 }
-                controlButton("Next song", symbol: "forward.end.fill", font: .body) {}
+                controlButton("Next song", symbol: "forward.end.fill", font: .body) {
+                    player.next()
+                }
             }
         }
         .padding(.leading, Spacing.xl)

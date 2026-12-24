@@ -14,7 +14,8 @@ struct AlbumPager: View {
     var body: some View {
         VStack(spacing: Spacing.xl) {
             ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 0) {
+                // Lazy, so a big library does not load every cover at once.
+                LazyHStack(alignment: .top, spacing: 0) {
                     ForEach(pages.indices, id: \.self) { index in
                         LazyVGrid(columns: columns, spacing: Spacing.xl) {
                             ForEach(pages[index]) { album in
@@ -53,9 +54,16 @@ struct AlbumPager: View {
         .accessibilityHint("Opens the album")
     }
 
+    /// At most nine dots, around the page you are on.
+    private var visibleDots: Range<Int> {
+        let count = min(pages.count, 9)
+        let first = min(max((currentPage ?? 0) - count / 2, 0), pages.count - count)
+        return first..<first + count
+    }
+
     private var pageDots: some View {
         HStack(spacing: Spacing.xs) {
-            ForEach(pages.indices, id: \.self) { index in
+            ForEach(visibleDots, id: \.self) { index in
                 Circle()
                     .fill(Color.primary.opacity(index == (currentPage ?? 0) ? 0.9 : 0.15))
                     .frame(width: 4, height: 4)

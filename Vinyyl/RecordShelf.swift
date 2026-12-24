@@ -122,14 +122,18 @@ struct RecordShelf: View {
     private func records(_ geometry: ShelfGeometry) -> some View {
         ZStack(alignment: .topLeading) {
             // Only draw records close enough to be seen.
-            ForEach(Array(albums.enumerated()).filter { abs(CGFloat($0.offset) - scroll) < 8 },
-                    id: \.element.id) { index, album in
+            ForEach(nearbyRecords, id: \.element.id) { index, album in
                 let pose = geometry.pose(of: index, scroll: scroll, opened: opened)
                 Record(album: album, geometry: geometry, pose: pose)
                     .zIndex(opened == index ? 1 : -Double(abs(pose.x)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var nearbyRecords: [(offset: Int, element: Album)] {
+        let first = max(middleIndex - 8, 0), last = min(middleIndex + 8, albums.count - 1)
+        return (first...last).map { ($0, albums[$0]) }
     }
 
     private var caption: some View {

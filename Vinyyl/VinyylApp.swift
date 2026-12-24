@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Where the app starts. It opens one screen: HomeScreen.
+/// Where the app starts.
 @main
 struct VinyylApp: App {
     var body: some Scene {
         WindowGroup {
-            HomeScreen()
+            RootScreen()
         }
     }
 }
