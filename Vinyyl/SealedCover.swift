@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The cover with its plastic wrap. A sealed album also has a strip across it.
-/// Drag the red tab to the right to peel the strip off.
+/// The cover. A sealed album is wrapped in plastic, with a strip across it.
+/// Drag the red tab to the right to tear the plastic off.
 struct SealedCover: View {
     let album: Album
     let colors: AlbumColors
@@ -9,18 +9,20 @@ struct SealedCover: View {
     let side: CGFloat
     let open: () -> Void
 
-    /// How far your finger has pulled the tab.
-    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.4)))
-    private var drag: CGFloat = 0
-    /// Becomes the full width when the strip comes off.
-    @State private var pulledOff: CGFloat = 0
+    /// How far the tab has been pulled. It only grows: plastic can't un-tear.
+    @State private var pull: CGFloat = 0
+    /// Where your finger went down, and how far the tab was pulled by then.
+    @State private var grab: (start: CGPoint, pull: CGFloat)?
+    @State private var isComingOff = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var pull: CGFloat { max(drag, pulledOff) }
 
     var body: some View {
         CoverArt(album: album)
-            .overlay { PlasticWrap(album: album).opacity(0.5) }
+            .overlay {
+                if isSealed {
+                    PlasticWrap(album: album, progress: pull / side)
+                }
+            }
             .overlay {
                 if isSealed {
                     strip
@@ -30,14 +32,17 @@ struct SealedCover: View {
             .clipShape(.rect(cornerRadius: Radius.small))
             .shadow(color: .black.opacity(0.08), radius: isSealed ? 6 : 4,
                     x: isSealed ? 4.5 : 3, y: isSealed ? -4.5 : -3)
-            // Small ticks while peeling, and a firmer tap when it comes off.
-            .sensoryFeedback(trigger: Int(pull / 24)) { (_: Int, _: Int) -> SensoryFeedback? in
-                isSealed ? .selection : nil
-            }
-            .sensoryFeedback(.impact(weight: .medium), trigger: pulledOff)
+            // A small tap for each thread that snaps, and a firm one at the end.
+            .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: snappedThreads)
+            .sensoryFeedback(.impact(weight: .heavy), trigger: isComingOff)
             // VoiceOver gets one plain area, exactly the size of the cover.
             .accessibilityHidden(true)
             .overlay { voiceOverArea }
+    }
+
+    /// Stops counting at the end, so the firm tap stands on its own.
+    private var snappedThreads: Int {
+        isComingOff ? 0 : PlasticTear(progress: pull / side).snappedThreads
     }
 
     private var voiceOverArea: some View {
@@ -54,22 +59,36 @@ struct SealedCover: View {
             .contentShape(.rect)
             .highPriorityGesture(
                 DragGesture(minimumDistance: 4)
-                    .updating($drag) { value, drag, _ in
-                        drag = min(max(value.translation.width, 0), side)
-                    }
+                    .onChanged { value in tear(value) }
                     .onEnded { value in
-                        // Halfway is enough, and so is a quick flick.
-                        let isFarEnough = value.translation.width > side * 0.5
-                            || value.predictedEndTranslation.width > side
-                        if isFarEnough { peelOff() }
+                        grab = nil
+                        // Letting go keeps the tear where it is. A quick flick,
+                        // or being nearly there, takes the rest off.
+                        let flick = value.predictedEndTranslation.width - value.translation.width
+                        if pull > side * 0.8 || (flick > side * 0.4 && pull > side * 0.2) { peelOff() }
                     }
             )
     }
 
+    private func tear(_ value: DragGesture.Value) {
+        guard !isComingOff else { return }
+        let from: CGFloat
+        if let grab, grab.start == value.startLocation {
+            from = grab.pull
+        } else {
+            from = pull
+            grab = (value.startLocation, pull)
+        }
+        pull = min(max(pull, from + value.translation.width), side)
+        // Your finger is about to run out of screen.
+        if pull > side * 0.92 { peelOff() }
+    }
+
     private func peelOff() {
-        guard pulledOff == 0 else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
-            pulledOff = side
+        guard !isComingOff else { return }
+        isComingOff = true
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) {
+            pull = side * PlasticTear.gone
         } completion: {
             open()
         }
@@ -77,13 +96,19 @@ struct SealedCover: View {
 }
 
 /// The frosted strip. The part you have pulled loose folds back over the rest.
-private struct PeelStrip: View {
-    let pull: CGFloat
+private struct PeelStrip: View, Animatable {
+    var pull: CGFloat
     let width: CGFloat
     let textColor: Color
 
     private static let height: CGFloat = 44
     private static let tabWidth: CGFloat = 29
+
+    /// Lets SwiftUI draw every step in between while the strip comes off.
+    var animatableData: CGFloat {
+        get { pull }
+        set { pull = newValue }
+    }
 
     var body: some View {
         // Like real tape, the fold starts at half the distance of the tab,
@@ -96,7 +121,7 @@ private struct PeelStrip: View {
                 .mask(alignment: .trailing) {
                     Rectangle().frame(width: max(0, width - fold))
                 }
-            loosePart(length: pull + Self.tabWidth - fold)
+            loosePart(length: max(0, pull + Self.tabWidth - fold))
                 .offset(x: fold)
         }
         .frame(width: width, height: Self.height, alignment: .leading)
@@ -132,24 +157,105 @@ private struct PeelStrip: View {
     }
 }
 
-/// A photo of real plastic, laid over the cover. Each album gets its own.
+/// A photo of real plastic over the cover, torn open as far as `progress`.
 /// The photos are in Assets, named "plastic-1" to "plastic-12".
-private struct PlasticWrap: View {
+private struct PlasticWrap: View, Animatable {
     let album: Album
+    var progress: CGFloat
 
     private static let photoCount = 12
 
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
     var body: some View {
-        if let photo = UIImage(named: "plastic-\((album.id - 1) % Self.photoCount + 1)") {
-            Color.clear
-                .overlay {
-                    Image(uiImage: photo)
-                        .resizable()
-                        .scaledToFill()
-                }
-                .clipped()
-                .allowsHitTesting(false)
+        let photo = UIImage(named: "plastic-\((album.id - 1) % Self.photoCount + 1)")
+        Canvas { context, size in
+            let drawing = PlasticDrawing(tear: PlasticTear(progress: progress), side: size.width)
+            // The last scraps fade as they slip off.
+            context.opacity = Double(min(max((PlasticTear.gone - progress) / 0.6, 0), 1))
+            drawing.drawPlastic(photo, in: context)
+            if progress > 0 {
+                drawing.drawTornEdges(in: context)
+            }
         }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Paints the plastic. The shapes come from `PlasticTear`.
+private struct PlasticDrawing {
+    let tear: PlasticTear
+    let side: CGFloat
+
+    /// The plastic that is still on the cover.
+    func drawPlastic(_ photo: UIImage?, in context: GraphicsContext) {
+        let cover = CGRect(x: 0, y: 0, width: side, height: side)
+        var plastic = context
+        plastic.clip(to: remaining(in: cover))
+
+        if let photo {
+            let width = side * photo.size.width / photo.size.height
+            var picture = plastic
+            picture.opacity *= 0.5
+            picture.draw(Image(uiImage: photo),
+                         in: CGRect(x: (side - width) / 2, y: 0, width: width, height: side))
+        }
+        guard tear.progress > 0 else { return }
+
+        // A light haze, so the bare cover stands out next to it.
+        plastic.fill(Path(cover), with: .color(.white.opacity(0.07 * min(tear.progress * 8, 1))))
+        for crease in tear.creases() {
+            stroke(crease, in: plastic)
+        }
+        drawRolledEdges(in: plastic)
+        for pleat in tear.pleats() {
+            plastic.fill(path(pleat.points), with: .color(.white.opacity(pleat.opacity)))
+        }
+    }
+
+    /// The edges themselves, and what still hangs between them.
+    func drawTornEdges(in context: GraphicsContext) {
+        for film in tear.films() {
+            context.fill(path(film.points), with: .color(.white.opacity(film.opacity)))
+        }
+        for line in tear.edgeLights() + tear.threads() {
+            stroke(line, in: context)
+        }
+    }
+
+    /// Soft light where the plastic is stretched along the tear.
+    private func drawRolledEdges(in context: GraphicsContext) {
+        for isUpper in [true, false] {
+            let edge = path(tear.edge(isUpper: isUpper))
+            for (width, blur) in [(22.0, 9.0), (6.0, 2.5)] {
+                var soft = context
+                soft.addFilter(.blur(radius: blur / 2))
+                soft.stroke(edge, with: .color(.white.opacity(0.3)), lineWidth: width)
+            }
+        }
+    }
+
+    private func remaining(in cover: CGRect) -> Path {
+        let upper = tear.edge(isUpper: true), lower = tear.edge(isUpper: false)
+        guard !upper.isEmpty else { return Path(cover) }
+        let corners = [CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 1, y: 0)]
+        var shape = path([CGPoint.zero] + upper + lower.reversed() + corners)
+        shape.closeSubpath()
+        return shape
+    }
+
+    private func stroke(_ line: PlasticTear.Line, in context: GraphicsContext) {
+        context.stroke(path(line.points), with: .color(.white.opacity(line.opacity)), lineWidth: line.width)
+    }
+
+    /// Turns shares of the cover into points on screen.
+    private func path(_ points: [CGPoint]) -> Path {
+        var path = Path()
+        path.addLines(points.map { CGPoint(x: $0.x * side, y: $0.y * side) })
+        return path
     }
 }
 
