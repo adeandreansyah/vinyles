@@ -24,6 +24,14 @@ struct RecordShelf: View {
     }
 
     var body: some View {
+        // VoiceOver can't outline records drawn in 3D, so it gets one plain
+        // area the size of the shelf instead.
+        shelfWithTouchFeedback
+            .accessibilityHidden(true)
+            .overlay { voiceOverArea }
+    }
+
+    private var shelfAndCaption: some View {
         VStack(spacing: Spacing.l) {
             Color.clear
                 .aspectRatio(1 / ShelfGeometry.heightShare, contentMode: .fit)
@@ -34,33 +42,39 @@ struct RecordShelf: View {
                 }
             caption
         }
-        // Small taps you can feel: one as each record passes the middle,
-        // one when a record comes out, and a firmer one when it lands.
-        .sensoryFeedback(trigger: middleIndex) { _, _ in
-            isSwiping ? .selection : nil
-        }
-        .sensoryFeedback(trigger: opened) { _, new in
-            new == nil ? nil : .impact(weight: .light)
-        }
-        .sensoryFeedback(.impact(weight: .medium), trigger: timesPlaced)
-        // VoiceOver can't outline records drawn in 3D, so it gets one plain
-        // area the size of the shelf instead.
-        .accessibilityHidden(true)
-        .overlay {
-            Color.clear
-                .allowsHitTesting(false)
-                .accessibilityElement()
-                .accessibilityLabel("Albums")
-                .accessibilityValue(opened.map { "\(albums[$0].title), \(albums[$0].artist)" }
-                                    ?? "No record pulled out")
-                .accessibilityHint("Swipe up or down to change record. Double tap to put it on the turntable.")
-                .accessibilityAdjustableAction { direction in
-                    step(direction == .increment ? 1 : -1)
-                }
-                .accessibilityAction {
-                    if let opened { tap(opened) } else { step(0) }
-                }
-        }
+    }
+
+    /// Small taps you can feel: one as each record passes the middle,
+    /// one when a record comes out, and a firmer one when it lands.
+    private var shelfWithTouchFeedback: some View {
+        shelfAndCaption
+            .sensoryFeedback(trigger: middleIndex) { (_: Int, _: Int) -> SensoryFeedback? in
+                isSwiping ? .selection : nil
+            }
+            .sensoryFeedback(trigger: opened) { (_: Int?, new: Int?) -> SensoryFeedback? in
+                new == nil ? nil : .impact(weight: .light)
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: timesPlaced)
+    }
+
+    private var voiceOverArea: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Albums")
+            .accessibilityValue(voiceOverValue)
+            .accessibilityHint("Swipe up or down to change record. Double tap to put it on the turntable.")
+            .accessibilityAdjustableAction { direction in
+                step(direction == .increment ? 1 : -1)
+            }
+            .accessibilityAction {
+                if let opened { tap(opened) } else { step(0) }
+            }
+    }
+
+    private var voiceOverValue: String {
+        guard let opened else { return "No record pulled out" }
+        return "\(albums[opened].title), \(albums[opened].artist)"
     }
 
     private func shelf(_ geometry: ShelfGeometry) -> some View {

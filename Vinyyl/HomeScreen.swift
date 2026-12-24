@@ -15,46 +15,52 @@ struct HomeScreen: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let drawer = DrawerGeometry(
+            page(DrawerGeometry(
                 viewHeight: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom,
                 topInset: proxy.safeAreaInsets.top,
                 bottomInset: proxy.safeAreaInsets.bottom,
                 homeHeight: homeHeight
-            )
-
-            ScrollView {
-                VStack(spacing: 0) {
-                    home(drawer)
-                    ShelfDrawer(
-                        shelves: SampleData.shelves,
-                        openShelf: $openShelf,
-                        album: placingAlbum(drawer),
-                        isOpen: isDrawerOpen,
-                        toggle: { move(drawer, open: !isDrawerOpen) }
-                    )
-                    .padding(.bottom, drawer.bottomInset + DrawerGeometry.barHeight)
-                    .frame(minHeight: drawer.drawerHeight, alignment: .top)
-                    .background { DrawerBackground() }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .scrollPosition($scrollPosition)
-            .scrollTargetBehavior(SettleDrawer(drawer: drawer))
-            .onScrollGeometryChange(for: Bool.self) {
-                $0.contentOffset.y > drawer.closed + 1
-            } action: { _, isOpen in
-                isDrawerOpen = isOpen
-                // A closed drawer always starts at the list of shelves again.
-                if !isOpen { openShelf = nil }
-            }
-            .onChange(of: openShelf?.id) { _, id in
-                // Opening a shelf also pulls the drawer up.
-                if id != nil { move(drawer, open: true) }
-            }
-            .ignoresSafeArea()
+            ))
         }
         .background(Color(.systemBackground))
         .overlay(alignment: .bottom) { BottomBar() }
+    }
+
+    private func page(_ drawer: DrawerGeometry) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                home(drawer)
+                shelves(drawer)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollPosition($scrollPosition)
+        .scrollTargetBehavior(SettleDrawer(drawer: drawer))
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y > drawer.closed + 1
+        } action: { _, isOpen in
+            isDrawerOpen = isOpen
+            // A closed drawer always starts at the list of shelves again.
+            if !isOpen { openShelf = nil }
+        }
+        .onChange(of: openShelf?.id) { _, id in
+            // Opening a shelf also pulls the drawer up.
+            if id != nil { move(drawer, open: true) }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func shelves(_ drawer: DrawerGeometry) -> some View {
+        ShelfDrawer(
+            shelves: SampleData.shelves,
+            openShelf: $openShelf,
+            album: placingAlbum(drawer),
+            isOpen: isDrawerOpen,
+            toggle: { move(drawer, open: !isDrawerOpen) }
+        )
+        .padding(.bottom, drawer.bottomInset + DrawerGeometry.barHeight)
+        .frame(minHeight: drawer.drawerHeight, alignment: .top)
+        .background { DrawerBackground() }
     }
 
     private func home(_ drawer: DrawerGeometry) -> some View {
