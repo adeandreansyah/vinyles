@@ -71,13 +71,14 @@ private struct HalfRecord: View {
 /// A full record seen from above.
 struct RecordDisc: View {
     let album: Album
-    var isSpinning = false
+    /// Leave this out for a record that never spins.
+    var isSpinning: Bool?
 
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size.width
             if album.libraryID == nil, let image = UIImage(named: album.vinylImageName) {
-                Spinning(isOn: isSpinning) {
+                turning {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
@@ -86,7 +87,7 @@ struct RecordDisc: View {
                 }
             } else {
                 ZStack {
-                    Spinning(isOn: isSpinning) {
+                    turning {
                         ZStack {
                             surface
                             streaks
@@ -106,6 +107,18 @@ struct RecordDisc: View {
                 // White vinyl on a white page still needs an edge.
                 .overlay { Circle().strokeBorder(.black.opacity(0.08), lineWidth: 0.5) }
             }
+        }
+    }
+
+    /// Makes one flat picture of the parts that turn. So they always move together,
+    /// and there is less to draw.
+    @ViewBuilder
+    private func turning(@ViewBuilder _ face: () -> some View) -> some View {
+        let flat = face().drawingGroup()
+        if let isSpinning {
+            Spinning(isOn: isSpinning) { flat }
+        } else {
+            flat
         }
     }
 

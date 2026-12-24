@@ -106,7 +106,8 @@ struct AlbumScreen: View {
                     AlbumAbout(text: about, source: story?.page, shortLength: isSealed ? 4 : 2)
                         .foregroundStyle(colors.quietText)
                         .padding(.horizontal, Spacing.l)
-                        .transition(.opacity)
+                        // Fades in once the lines below have moved out of the way.
+                        .transition(AnyTransition.opacity.animation(.easeIn(duration: 0.25).delay(0.2)))
                 }
                 if !isSealed {
                     openedContent
@@ -151,10 +152,15 @@ struct AlbumScreen: View {
 
     // MARK: The cover and its record
 
+    /// The width of an opened cover, compared to the page.
+    private let openedShare: CGFloat = 0.636
+
     /// The cover, with the record sticking out behind it once it is open.
     private func sleeve(width: CGFloat) -> some View {
-        let side = isSealed ? width - Spacing.l * 2 : width * 0.636
-        let size = sleeveDiscSize(side)
+        let side = isSealed ? width - Spacing.l * 2 : width * openedShare
+        // The record never changes size. While sealed, it is hidden behind the cover.
+        // Resizing it while it slides out made the picture in the middle flicker.
+        let size = sleeveDiscSize(width * openedShare)
         return SealedCover(album: album, colors: colors, isSealed: isSealed, side: side) {
             withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.2)) {
                 isJustOpened = true

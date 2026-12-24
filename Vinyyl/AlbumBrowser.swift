@@ -26,6 +26,8 @@ struct AlbumBrowser: View {
     @State private var stage: Stage
     /// Where the moving records are going, or already are.
     @State private var isOnWall: Bool
+    /// Follows `isOnWall` smoothly: 1 is as tall as the wall, 0 as the shelf.
+    @State private var wallShare: CGFloat
     /// The wall's own covers. Hidden while the shelf's records stand in for them.
     @State private var showsWallCovers = true
     @State private var page: Int? = 0
@@ -40,11 +42,14 @@ struct AlbumBrowser: View {
         self.choose = choose
         _stage = State(initialValue: layout == .shelf ? .shelf : .wall)
         _isOnWall = State(initialValue: layout == .grid)
+        _wallShare = State(initialValue: layout == .grid ? 1 : 0)
         _middle = State(initialValue: Self.firstRecord(of: albums))
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
+        // The wall is taller than the shelf. What is below follows smoothly.
+        BlendedHeight(wallShare: wallShare) {
+            // The wall must come first, see `BlendedHeight`.
             if stage != .shelf {
                 AlbumPager(pages: pages, currentPage: $page, showsCovers: showsWallCovers,
                            showsLedges: isOnWall, choose: choose)
@@ -79,7 +84,10 @@ struct AlbumBrowser: View {
             alignPlaces()
             isOnWall = goal == .wall
             showsWallCovers = true
-            withAnimation(.easeInOut(duration: 0.25)) { stage = goal }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                stage = goal
+                wallShare = goal == .wall ? 1 : 0
+            }
             return
         }
 
@@ -92,6 +100,7 @@ struct AlbumBrowser: View {
         // Lets the records appear in their old places first.
         guard await pause(0.06) else { return }
         isOnWall = goal == .wall
+        withAnimation(.smooth(duration: 0.7)) { wallShare = goal == .wall ? 1 : 0 }
 
         let count = min(4, albums.count - (page ?? 0) * 4)
         guard await pause(RecordTrip.landing) else { return }
@@ -128,6 +137,33 @@ struct AlbumBrowser: View {
     private var pages: [[Album]] {
         stride(from: 0, to: albums.count, by: 4).map {
             Array(albums[$0..<min($0 + 4, albums.count)])
+        }
+    }
+}
+
+/// Puts the wall and the shelf on top of each other. While both are there, the
+/// height is somewhere between the two, so nothing below has to jump.
+private struct BlendedHeight: Layout {
+    /// 1 is the first view's height, 0 the second's.
+    var wallShare: CGFloat
+
+    var animatableData: CGFloat {
+        get { wallShare }
+        set { wallShare = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let free = ProposedViewSize(width: proposal.width, height: nil)
+        let sizes = subviews.map { $0.sizeThatFits(free) }
+        guard let first = sizes.first, let last = sizes.last else { return .zero }
+        return CGSize(width: proposal.width ?? max(first.width, last.width),
+                      height: last.height + (first.height - last.height) * wallShare)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews {
+            view.place(at: bounds.origin, anchor: .topLeading,
+                       proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 }
