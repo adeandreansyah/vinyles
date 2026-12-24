@@ -273,57 +273,30 @@ private struct TopBar: ViewModifier {
                         .background(colors.top, ignoresSafeAreaEdges: .top)
                 }
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-                .background { OlderNavigationHelp(canSwipeBack: canSwipeBack, isWhitePage: colors.isWhite) }
+                .background { OlderNavigationHelp(canSwipeBack: canSwipeBack) }
         }
     }
 }
 
-/// Two things iOS 18 needs help with on this page: a clock and battery you can read,
-/// and swiping back from the left edge, which stops working when a page has
-/// its own back button.
+/// iOS 18 turns off swiping back when a page has its own back button. This turns
+/// it on again. (iOS picks a clock color that suits the page by itself.)
 private struct OlderNavigationHelp: UIViewControllerRepresentable {
     let canSwipeBack: Bool
-    let isWhitePage: Bool
 
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
         var canSwipeBack = false
-        var isWhitePage = false {
-            didSet { if isShowing { setClockColor() } }
-        }
-        private var isShowing = false
         private weak var usualDelegate: UIGestureRecognizerDelegate?
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            setClockColor() // Once more, in case iOS changed it on the way in.
             guard let swipe = navigationController?.interactivePopGestureRecognizer,
                   swipe.delegate !== self else { return }
             usualDelegate = swipe.delegate
             swipe.delegate = self
         }
 
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            isShowing = true
-            setClockColor()
-        }
-
-        private func setClockColor() {
-            guard let navigationController else { return }
-            // In Dark Mode the clock would be white, also on a white page.
-            // This goes first, because it makes iOS set up the bar again.
-            let look: UIUserInterfaceStyle = isWhitePage ? .light : .unspecified
-            if navigationController.overrideUserInterfaceStyle != look {
-                navigationController.overrideUserInterfaceStyle = look
-            }
-            navigationController.navigationBar.barStyle = isWhitePage ? .default : .black
-        }
-
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            isShowing = false
-            navigationController?.overrideUserInterfaceStyle = .unspecified
-            navigationController?.navigationBar.barStyle = .default
             if let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate === self {
                 swipe.delegate = usualDelegate
             }
@@ -338,7 +311,6 @@ private struct OlderNavigationHelp: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.canSwipeBack = canSwipeBack
-        controller.isWhitePage = isWhitePage
     }
 }
 
