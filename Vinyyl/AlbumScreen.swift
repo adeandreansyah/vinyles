@@ -21,9 +21,11 @@ struct AlbumScreen: View {
     }
 
     private var nowPlaying: NowPlaying { player.nowPlaying }
-    /// Only albums you have never listened to are sealed.
+    /// Only albums you have never listened to are sealed. See also `Demo`.
     private var isSealed: Bool {
-        !isJustOpened && !album.hasBeenPlayed && !openedAlbums.contains(album)
+        if isJustOpened { return false }
+        if Demo.sealsEveryAlbum { return !Demo.peeled.contains(album) }
+        return !album.hasBeenPlayed && !openedAlbums.contains(album)
     }
     private var colors: AlbumColors { AlbumColors(album: album) }
 
@@ -150,6 +152,7 @@ struct AlbumScreen: View {
                 isJustOpened = true
             }
             openedAlbums.insert(album)
+            Demo.peeled.insert(album)
         }
         .background {
             RecordDisc(album: album)

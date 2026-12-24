@@ -39,13 +39,16 @@ enum ArtworkStore {
         keep(album.id)
         guard artwork.image == nil || artwork.side < size.rawValue else { return }
 
-        // A cover that is still in iCloud can take a few tries.
-        for attempt in 0..<4 {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(attempt)) }
+        // First from the iPhone, then online. Try again if the internet is slow.
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(attempt * 3)) }
             guard !Task.isCancelled else { return }
             let needsColor = artwork.color == nil
+            let side = size.rawValue
             let found = await Task.detached(priority: .userInitiated) { () -> (UIImage, Color?)? in
-                guard let image = LibraryReader.cover(ofAlbum: libraryID, side: size.rawValue) else { return nil }
+                var image = LibraryReader.cover(ofAlbum: libraryID, side: side)
+                if image == nil { image = await OnlineCovers.shared.cover(for: album, side: Int(side)) }
+                guard let image else { return nil }
                 // Unpacks the picture here, so scrolling stays smooth.
                 let ready = image.preparingForDisplay() ?? image
                 return (ready, needsColor ? ready.mainColor() : nil)

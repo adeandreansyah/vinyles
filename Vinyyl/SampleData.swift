@@ -15,6 +15,8 @@ struct Album: Identifiable, Hashable {
 
     /// Its number in your Apple Music library. Made-up albums have none.
     var libraryID: UInt64?
+    /// The number of one of its songs in Apple's catalogue, to find the cover online.
+    var storeID: String?
     /// True if you have listened to any of its songs in Apple Music.
     var hasBeenPlayed = false
 

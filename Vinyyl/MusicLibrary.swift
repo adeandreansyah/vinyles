@@ -69,6 +69,7 @@ final class MusicLibrary {
         if found.map(\.id) != albums.map(\.id) {
             albums = found
             shelves = Self.shelves(for: found)
+            await OnlineCovers.shared.use(found)
         }
         if player == nil, !albums.isEmpty { player = Player(library: self) }
         state = .ready
@@ -117,7 +118,11 @@ enum LibraryReader {
 
     static func cover(ofAlbum id: UInt64, side: CGFloat) -> UIImage? {
         items(inAlbum: id).lazy
-            .compactMap { $0.artwork?.image(at: CGSize(width: side, height: side)) }
+            .compactMap(\.artwork)
+            .compactMap { artwork in
+                // Some covers only come in the size they were saved in.
+                artwork.image(at: CGSize(width: side, height: side)) ?? artwork.image(at: artwork.bounds.size)
+            }
             .first
     }
 
@@ -128,6 +133,8 @@ enum LibraryReader {
                           artist: text(item.albumArtist) ?? text(item.artist) ?? "Unknown Artist",
                           songs: [], colors: grey)
         album.libraryID = item.albumPersistentID
+        // Music you added yourself has no number, or 0.
+        album.storeID = text(item.playbackStoreID).flatMap { $0 == "0" ? nil : $0 }
         album.genre = text(item.genre)
         if let date = item.releaseDate {
             album.year = date.formatted(.dateTime.year())
