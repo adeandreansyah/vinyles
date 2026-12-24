@@ -27,6 +27,10 @@ struct CoverArt: View {
         album.libraryID == nil ? UIImage(named: album.coverImageName) : ArtworkStore.artwork(for: album).image
     }
 
+    private var problem: String? {
+        album.libraryID == nil ? nil : ArtworkStore.artwork(for: album).problem
+    }
+
     private var standIn: some View {
         LinearGradient(colors: album.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
             .overlay {
@@ -42,6 +46,9 @@ struct CoverArt: View {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
                         Text(album.title).style(.title).lineLimit(3)
                         Text(album.artist).style(.caption).lineLimit(1)
+                        if Demo.explainsMissingCovers, let problem {
+                            Text(problem).style(.caption)
+                        }
                     }
                     .minimumScaleFactor(0.5)
                     .multilineTextAlignment(.leading)

@@ -116,14 +116,13 @@ enum LibraryReader {
         }
     }
 
-    static func cover(ofAlbum id: UInt64, side: CGFloat) -> UIImage? {
-        items(inAlbum: id).lazy
-            .compactMap(\.artwork)
-            .compactMap { artwork in
-                // Some covers only come in the size they were saved in.
-                artwork.image(at: CGSize(width: side, height: side)) ?? artwork.image(at: artwork.bounds.size)
-            }
-            .first
+    /// The cover saved on the iPhone, if there is one.
+    static func cover(ofAlbum id: UInt64, side: CGFloat) -> CoverResult {
+        guard let artwork = items(inAlbum: id).first?.artwork else { return .missing("no cover saved") }
+        // Some covers only come in the size they were saved in.
+        let image = artwork.image(at: CGSize(width: side, height: side)) ?? artwork.image(at: artwork.bounds.size)
+        guard let image, image.size.width > 0 else { return .missing("empty cover") }
+        return .found(image)
     }
 
     private static func album(_ item: MPMediaItem) -> Album {
