@@ -14,6 +14,7 @@ struct SealedCover: View {
     /// Where your finger went down, and how far the tab was pulled by then.
     @State private var grab: (start: CGPoint, pull: CGFloat)?
     @State private var isComingOff = false
+    @State private var sound = TearSound()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -35,6 +36,8 @@ struct SealedCover: View {
             // A small tap for each thread that snaps, and a firm one at the end.
             .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: snappedThreads)
             .sensoryFeedback(.impact(weight: .heavy), trigger: isComingOff)
+            .onAppear { if isSealed { sound.prepare() } }
+            .onDisappear { sound.stop() }
             // VoiceOver gets one plain area, exactly the size of the cover.
             .accessibilityHidden(true)
             .overlay { voiceOverArea }
@@ -80,6 +83,7 @@ struct SealedCover: View {
             grab = (value.startLocation, pull)
         }
         pull = min(max(pull, from + value.translation.width), side)
+        sound.tear(to: pull / side)
         // Your finger is about to run out of screen.
         if pull > side * 0.92 { peelOff() }
     }
@@ -87,6 +91,7 @@ struct SealedCover: View {
     private func peelOff() {
         guard !isComingOff else { return }
         isComingOff = true
+        sound.tearOff()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.55)) {
             pull = side * PlasticTear.gone
         } completion: {

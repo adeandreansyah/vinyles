@@ -12,7 +12,7 @@ struct PlasticTear {
     let progress: CGFloat
 
     static let gone: CGFloat = 2.1
-    private static let threadCount = 95
+    private static let threadCount = 70
     private static let creaseCount = 150
     private static let pleatCount = 80
 
@@ -98,14 +98,14 @@ struct PlasticTear {
 
             let points = threadPoints(index, start: start, distance: distance)
             let isThick = Self.random(index, 7) > 0.88
-            let width = (isThick ? 2.2 : 0.5 + 0.7 * Self.random(index, 8)) * max(1 - age * 0.65, 0.3)
+            let width = (isThick ? 1.5 : 0.45 + 0.5 * Self.random(index, 8)) * max(1 - age * 0.65, 0.3)
             if age < 1 {
-                return [Line(points: points, width: width, opacity: Double(0.8 - 0.4 * age))]
+                return [Line(points: points, width: width, opacity: Double(0.62 - 0.3 * age))]
             }
             let left = 1 - (age - 1) / 0.35
             let count = max(Int(CGFloat(points.count) * 0.42 * left), 2)
             return [Array(points.prefix(count)), Array(points.suffix(count))].map {
-                Line(points: $0, width: width, opacity: Double(0.5 * left))
+                Line(points: $0, width: width, opacity: Double(0.3 * left))
             }
         }
     }
@@ -119,7 +119,7 @@ struct PlasticTear {
             let first = threadPoints(index, start: Self.threadStart(index), distance: distances[0])
             let second = threadPoints(index + 1, start: Self.threadStart(index + 1), distance: distances[1])
             return Line(points: first + second.reversed(), width: 0,
-                        opacity: Double(0.2 * (1 - distances[0] / life)))
+                        opacity: Double(0.14 * (1 - distances[0] / life)))
         }
     }
 
@@ -134,7 +134,7 @@ struct PlasticTear {
 
     private static func threadLife(_ index: Int) -> CGFloat {
         let chance = random(index, 4)
-        return 0.08 + 0.4 * chance * chance * chance
+        return 0.07 + 0.34 * chance * chance * chance
     }
 
     private func threadPoints(_ index: Int, start: CGFloat, distance: CGFloat) -> [CGPoint] {
