@@ -101,10 +101,9 @@ struct RecordShelf: View {
             // Only draw records close enough to be seen.
             ForEach(Array(albums.enumerated()).filter { abs(CGFloat($0.offset) - scroll) < 8 },
                     id: \.element.id) { index, album in
-                let x = geometry.position(of: index, scroll: scroll, opened: opened)
-                Record(album: album, geometry: geometry, x: x, openness: opened == index ? 1 : 0,
-                       turn: geometry.turn(of: index, opened: opened))
-                    .zIndex(opened == index ? 1 : -Double(abs(x)))
+                let pose = geometry.pose(of: index, scroll: scroll, opened: opened)
+                Record(album: album, geometry: geometry, pose: pose)
+                    .zIndex(opened == index ? 1 : -Double(abs(pose.x)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -167,9 +166,7 @@ private struct SettleOnRecord: ScrollTargetBehavior {
 private struct Record: View {
     let album: Album
     let geometry: ShelfGeometry
-    let x: CGFloat
-    let openness: CGFloat
-    let turn: CGFloat
+    let pose: ShelfGeometry.Pose
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -183,7 +180,7 @@ private struct Record: View {
     }
 
     private func effect(_ face: ShelfGeometry.Face) -> FaceEffect {
-        FaceEffect(geometry: geometry, face: face, x: x, openness: openness, turn: turn)
+        FaceEffect(geometry: geometry, face: face, pose: pose)
     }
 
     private func cover(shadowTowards back: UnitPoint) -> some View {
@@ -194,40 +191,43 @@ private struct Record: View {
                 LinearGradient(colors: [.clear, .black.opacity(0.35)],
                                startPoint: back == .leading ? .trailing : .leading,
                                endPoint: back)
-                    .opacity(1 - openness)
+                    .opacity(1 - pose.openness)
             }
             .overlay { Rectangle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5) }
     }
 
     private var spine: some View {
-        Text(album.title)
+        let size = geometry.spineSize(tuck: pose.tuck)
+        return Text(album.title)
             .font(.custom("PlusJakartaSans-Bold", fixedSize: geometry.thickness * 0.68))
             .foregroundStyle(.white)
             .lineLimit(1)
             .padding(.horizontal, Spacing.l)
-            .frame(width: geometry.side, height: geometry.thickness)
+            .frame(width: size.height, height: size.width)
             .background(album.colors.last ?? .gray)
             .overlay(Color.black.opacity(0.15))
             .rotationEffect(.degrees(90))
-            .frame(width: geometry.thickness, height: geometry.side)
+            .frame(width: size.width, height: size.height)
     }
 }
 
-/// Bends a flat face into place. SwiftUI animates the last three values for us.
+/// Bends a flat face into place. SwiftUI animates the pose for us.
 private struct FaceEffect: GeometryEffect {
     let geometry: ShelfGeometry
     let face: ShelfGeometry.Face
-    var x: CGFloat
-    var openness: CGFloat
-    var turn: CGFloat
+    var pose: ShelfGeometry.Pose
 
     var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(x, AnimatablePair(openness, turn)) }
-        set { (x, openness, turn) = (newValue.first, newValue.second.first, newValue.second.second) }
+        get { AnimatablePair(pose.x, AnimatablePair(pose.openness, pose.tuck)) }
+        set {
+            pose = ShelfGeometry.Pose(x: newValue.first,
+                                      openness: newValue.second.first,
+                                      tuck: newValue.second.second)
+        }
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        geometry.transform(face: face, x: x, openness: openness, turn: turn)
+        geometry.transform(face: face, pose: pose, size: size)
             // Faces pointing away from you shrink to a dot too small to see.
             ?? ProjectionTransform(CGAffineTransform(translationX: geometry.width / 2,
                                                      y: geometry.side / 2)

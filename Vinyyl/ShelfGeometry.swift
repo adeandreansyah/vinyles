@@ -3,14 +3,16 @@ import SwiftUI
 /// The maths behind the record shelf: where each record stands, how it looks
 /// from the middle of the screen, and which record a tap lands on.
 ///
-/// Change the numbers at the top to adjust the look.
+/// Change the numbers at the top to adjust the look. Most are a share of the
+/// screen's width, so the shelf looks the same on every iPhone.
 struct ShelfGeometry: Equatable {
     /// The width of the screen area the shelf fills.
     let width: CGFloat
 
-    /// Height of a record, as a share of the width.
-    static let heightShare: CGFloat = 0.72
+    // The resting shelf.
 
+    /// Height of a record.
+    static let heightShare: CGFloat = 0.72
     /// Height (and depth) of a record.
     var side: CGFloat { width * Self.heightShare }
     /// Distance between two records.
@@ -19,80 +21,97 @@ struct ShelfGeometry: Equatable {
     var thickness: CGFloat { width * 0.034 }
     /// How far away your eyes are. Smaller makes the depth stronger.
     var eyeDistance: CGFloat { width * 0.78 }
-    /// Size of a pulled-out record compared to one on the shelf.
-    let openScale: CGFloat = 0.78
-    /// The empty space on each side of a pulled-out record.
-    let openGap: CGFloat = Spacing.s
     /// How much bigger the middle record gets as it steps forward.
     let middleGrowth: CGFloat = 0.06
 
+    // When a record is open.
+
+    /// Size of the open cover.
+    var openSide: CGFloat { width * 0.548 }
+    /// Height of the closed records beside it.
+    var tuckedHeight: CGFloat { openSide * 0.715 }
+    /// Thickness of the closed records beside it.
+    var tuckedThickness: CGFloat { width * 0.043 }
+    /// The empty space between all of them.
+    var openGap: CGFloat { width * 0.07 }
+
     enum Face {
         case spine
-        case right // Seen on records left of the middle, and when pulled out.
+        case right // Seen on records left of the middle, and when open.
         case left  // Seen on records right of the middle.
     }
 
-    /// Where a record stands, measured from the middle of the shelf.
-    func position(of index: Int, scroll: CGFloat, opened: Int?) -> CGFloat {
-        guard let opened else { return (CGFloat(index) - scroll) * spacing }
-        // The pulled-out record moves to the middle and the others make room.
-        let distance = CGFloat(index - opened) * spacing
-        return distance + CGFloat((index - opened).signum()) * spacing
+    /// How a record stands. SwiftUI animates between two of these.
+    struct Pose: Equatable {
+        /// Distance from the middle of the shelf.
+        var x: CGFloat
+        /// 0 on the shelf, 1 open and facing you.
+        var openness: CGFloat = 0
+        /// 0 on the resting shelf, 1 when tucked away beside an open record.
+        var tuck: CGFloat = 0
     }
 
-    /// How far a record turns away from the middle. Zero on a resting shelf.
-    /// When a record is pulled out, the others turn outward just enough to
-    /// leave `openGap` empty beside it.
-    func turn(of index: Int, opened: Int?) -> CGFloat {
-        guard let opened, index != opened else { return 0 }
-        let half = thickness / 2
-        // Where the open cover ends on screen, plus the gap.
-        let target = side * openScale / 2 / (1 - half / eyeDistance) + openGap
-        // The front edge of the record next to it.
-        let front = 2 * spacing - half
-        // Solves for the angle that puts that record's back edge on the target.
-        let depth = target * side / eyeDistance
-        let angle = atan2(depth, side) + asin((target - front) / hypot(side, depth))
-        return CGFloat((index - opened).signum()) * angle
+    func pose(of index: Int, scroll: CGFloat, opened: Int?) -> Pose {
+        guard let opened else {
+            return Pose(x: (CGFloat(index) - scroll) * spacing)
+        }
+        guard index != opened else { return Pose(x: 0, openness: 1) }
+
+        // Closed records line up evenly on both sides of the open one.
+        let steps = CGFloat(abs(index - opened) - 1)
+        let first = openSide / 2 + openGap + tuckedThickness / 2
+        let distance = first + steps * (tuckedThickness + openGap)
+        return Pose(x: index < opened ? -distance : distance, tuck: 1)
+    }
+
+    func spineSize(tuck: CGFloat) -> CGSize {
+        CGSize(width: thickness + (tuckedThickness - thickness) * tuck,
+               height: side + (tuckedHeight - side) * tuck)
     }
 
     /// Places a flat face in 3D, then flattens it the way your eye would see it.
-    /// `openness` goes from 0 (on the shelf) to 1 (pulled out, facing you).
-    /// `turn` is the angle from `turn(of:opened:)`.
-    func transform(face: Face, x: CGFloat, openness: CGFloat, turn: CGFloat) -> ProjectionTransform? {
-        let angle = openness * .pi / 2 + turn
+    /// `size` is the size the face is drawn at before it is placed.
+    func transform(face: Face, pose: Pose, size: CGSize) -> ProjectionTransform? {
+        guard width > 0, size.width > 0, size.height > 0 else { return nil }
+        let angle = pose.openness * .pi / 2
         let sine = sin(angle), cosine = cos(angle)
-        let half = thickness / 2
-        // 1 in the middle, fading to 0 one record away. Squaring makes it ease in and out.
-        let nearness = max(0, 1 - abs(x) / spacing)
-        let step = nearness * nearness * (3 - 2 * nearness) * (1 - openness)
-        let scale = 1 - (1 - openScale) * openness + middleGrowth * step
-        let centerX = x - openness * side * openScale / 2
 
-        // Where the face's left edge starts (x, z) and which way it runs.
+        // 1 in the middle, fading to 0 one record away, easing in and out.
+        let nearness = max(0, 1 - abs(pose.x) / spacing)
+        let step = nearness * nearness * (3 - 2 * nearness) * (1 - pose.openness) * (1 - pose.tuck)
+        let scale = 1 - (1 - openSide / side) * pose.openness + middleGrowth * step
+        let centerX = pose.x - pose.openness * openSide / 2
+
+        // Tucked records fold their covers away, so only the spine is left.
+        let depth = side * (1 - pose.tuck)
+        let spine = spineSize(tuck: pose.tuck)
+        let half = spine.width / 2
+
+        // Where the face's left edge starts (x, z), and where it runs to.
         let start: (x: CGFloat, z: CGFloat)
         let run: (x: CGFloat, z: CGFloat)
         switch face {
         case .spine:
             start = (-half * cosine, -half * sine)
-            run = (cosine, sine)
+            run = (2 * half * cosine, 2 * half * sine)
         case .right:
             start = (half * cosine, half * sine)
-            run = (sine, -cosine)
+            run = (depth * sine, -depth * cosine)
         case .left:
-            start = (-half * cosine + side * sine, -half * sine - side * cosine)
-            run = (-sine, cosine)
+            start = (-half * cosine + depth * sine, -half * sine - depth * cosine)
+            run = (-depth * sine, depth * cosine)
         }
 
         let originX = centerX + scale * start.x
-        let runX = scale * run.x
+        let runX = scale * run.x / size.width
         // Things further back (smaller z) are divided by a bigger number, so they shrink.
         let originW = 1 - start.z / eyeDistance
-        let runW = -run.z / eyeDistance
+        let runW = -run.z / eyeDistance / size.width
 
         // Skip faces that point away from you.
         guard runX * originW - originX * runW > 0.0001 else { return nil }
 
+        let height = scale * spine.height
         let middleX = width / 2
         let middleY = side / 2
         var result = ProjectionTransform()
@@ -100,53 +119,49 @@ struct ShelfGeometry: Equatable {
         result.m12 = middleY * runW
         result.m13 = runW
         result.m21 = 0
-        result.m22 = scale
+        result.m22 = height / size.height
         result.m23 = 0
         result.m31 = originX + middleX * originW
-        result.m32 = -scale * side / 2 + middleY * originW
+        result.m32 = -height / 2 + middleY * originW
         result.m33 = originW
         return result
     }
 
     /// The left and right edge of a face on screen, or nil if it can't be seen.
-    func screenEdges(face: Face, x: CGFloat, openness: CGFloat,
-                     turn: CGFloat) -> ClosedRange<CGFloat>? {
-        guard let place = transform(face: face, x: x, openness: openness, turn: turn) else {
-            return nil
-        }
-        let faceWidth = face == .spine ? thickness : side
+    func screenEdges(face: Face, pose: Pose) -> ClosedRange<CGFloat>? {
+        let size = face == .spine ? spineSize(tuck: pose.tuck) : CGSize(width: side, height: side)
+        guard let place = transform(face: face, pose: pose, size: size) else { return nil }
         let left = place.m31 / place.m33
-        let right = (faceWidth * place.m11 + place.m31) / (faceWidth * place.m13 + place.m33)
+        let right = (size.width * place.m11 + place.m31) / (size.width * place.m13 + place.m33)
         return min(left, right)...max(left, right)
     }
 
-    /// The record under a tap, or nil for an empty gap.
+    /// The record under a tap, or nil for an empty spot.
     func record(at point: CGPoint, scroll: CGFloat, opened: Int?, count: Int) -> Int? {
         let x = point.x - width / 2
-        if let opened, abs(x) <= side * openScale / 2 {
-            return opened
+        let y = point.y - side / 2
+        if let opened {
+            if abs(x) <= openSide / 2, abs(y) <= openSide / 2 { return opened }
+            // Above or below the small spines is empty.
+            if abs(y) > tuckedHeight / 2 + Spacing.s { return nil }
         }
 
         // Records nearer the middle stand in front, so check those first.
         let nearest = (0..<count)
             .filter { $0 != opened }
-            .map { (index: $0, x: position(of: $0, scroll: scroll, opened: opened)) }
-            .sorted { abs($0.x) < abs($1.x) }
+            .map { (index: $0, pose: pose(of: $0, scroll: scroll, opened: opened)) }
+            .sorted { abs($0.pose.x) < abs($1.pose.x) }
 
         for record in nearest {
-            let turn = turn(of: record.index, opened: opened)
             let isHit = [Face.spine, .left, .right].contains { face in
-                guard let edges = screenEdges(face: face, x: record.x, openness: 0, turn: turn) else {
-                    return false
-                }
-                return edges.contains(point.x)
+                screenEdges(face: face, pose: record.pose)?.contains(point.x) ?? false
             }
             if isHit { return record.index }
         }
 
-        // Spines in the middle are thin, so allow a near miss.
-        guard opened == nil, let closest = nearest.min(by: { abs($0.x - x) < abs($1.x - x) }),
-              abs(closest.x - x) <= 22 else { return nil }
+        // Spines are thin, so allow a near miss.
+        guard let closest = nearest.min(by: { abs($0.pose.x - x) < abs($1.pose.x - x) }),
+              abs(closest.pose.x - x) <= 22 else { return nil }
         return closest.index
     }
 }
