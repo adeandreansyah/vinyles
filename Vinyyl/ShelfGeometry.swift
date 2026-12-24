@@ -27,9 +27,9 @@ struct ShelfGeometry: Equatable {
     // When a record is open.
 
     /// Size of the open cover.
-    var openSide: CGFloat { width * 0.548 }
+    var openSide: CGFloat { width * 0.66 }
     /// Size of the closed records beside it, compared to the resting shelf.
-    /// They end up a bit over 70% as tall as the open cover.
+    /// They end up about 60% as tall as the open cover.
     let closedScale: CGFloat = 0.545
     /// The empty space between the open cover and the records beside it.
     let openGap: CGFloat = Spacing.l
