@@ -102,7 +102,8 @@ struct RecordShelf: View {
             ForEach(Array(albums.enumerated()).filter { abs(CGFloat($0.offset) - scroll) < 8 },
                     id: \.element.id) { index, album in
                 let x = geometry.position(of: index, scroll: scroll, opened: opened)
-                Record(album: album, geometry: geometry, x: x, openness: opened == index ? 1 : 0)
+                Record(album: album, geometry: geometry, x: x, openness: opened == index ? 1 : 0,
+                       turn: geometry.turn(of: index, opened: opened))
                     .zIndex(opened == index ? 1 : -Double(abs(x)))
             }
         }
@@ -168,6 +169,7 @@ private struct Record: View {
     let geometry: ShelfGeometry
     let x: CGFloat
     let openness: CGFloat
+    let turn: CGFloat
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -181,7 +183,7 @@ private struct Record: View {
     }
 
     private func effect(_ face: ShelfGeometry.Face) -> FaceEffect {
-        FaceEffect(geometry: geometry, face: face, x: x, openness: openness)
+        FaceEffect(geometry: geometry, face: face, x: x, openness: openness, turn: turn)
     }
 
     private func cover(shadowTowards back: UnitPoint) -> some View {
@@ -211,20 +213,21 @@ private struct Record: View {
     }
 }
 
-/// Bends a flat face into place. SwiftUI animates `x` and `openness` for us.
+/// Bends a flat face into place. SwiftUI animates the last three values for us.
 private struct FaceEffect: GeometryEffect {
     let geometry: ShelfGeometry
     let face: ShelfGeometry.Face
     var x: CGFloat
     var openness: CGFloat
+    var turn: CGFloat
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(x, openness) }
-        set { (x, openness) = (newValue.first, newValue.second) }
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(x, AnimatablePair(openness, turn)) }
+        set { (x, openness, turn) = (newValue.first, newValue.second.first, newValue.second.second) }
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        geometry.transform(face: face, x: x, openness: openness)
+        geometry.transform(face: face, x: x, openness: openness, turn: turn)
             // Faces pointing away from you shrink to a dot too small to see.
             ?? ProjectionTransform(CGAffineTransform(translationX: geometry.width / 2,
                                                      y: geometry.side / 2)

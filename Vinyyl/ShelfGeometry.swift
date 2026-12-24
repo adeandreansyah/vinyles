@@ -21,7 +21,7 @@ struct ShelfGeometry: Equatable {
     var eyeDistance: CGFloat { width * 0.78 }
     /// Size of a pulled-out record compared to one on the shelf.
     let openScale: CGFloat = 0.78
-    /// Extra room on each side of a pulled-out record.
+    /// The empty space on each side of a pulled-out record.
     let openGap: CGFloat = Spacing.s
     /// How much bigger the middle record gets as it steps forward.
     let middleGrowth: CGFloat = 0.06
@@ -37,13 +37,30 @@ struct ShelfGeometry: Equatable {
         guard let opened else { return (CGFloat(index) - scroll) * spacing }
         // The pulled-out record moves to the middle and the others make room.
         let distance = CGFloat(index - opened) * spacing
-        return distance + CGFloat((index - opened).signum()) * (spacing + openGap)
+        return distance + CGFloat((index - opened).signum()) * spacing
+    }
+
+    /// How far a record turns away from the middle. Zero on a resting shelf.
+    /// When a record is pulled out, the others turn outward just enough to
+    /// leave `openGap` empty beside it.
+    func turn(of index: Int, opened: Int?) -> CGFloat {
+        guard let opened, index != opened else { return 0 }
+        let half = thickness / 2
+        // Where the open cover ends on screen, plus the gap.
+        let target = side * openScale / 2 / (1 - half / eyeDistance) + openGap
+        // The front edge of the record next to it.
+        let front = 2 * spacing - half
+        // Solves for the angle that puts that record's back edge on the target.
+        let depth = target * side / eyeDistance
+        let angle = atan2(depth, side) + asin((target - front) / hypot(side, depth))
+        return CGFloat((index - opened).signum()) * angle
     }
 
     /// Places a flat face in 3D, then flattens it the way your eye would see it.
     /// `openness` goes from 0 (on the shelf) to 1 (pulled out, facing you).
-    func transform(face: Face, x: CGFloat, openness: CGFloat) -> ProjectionTransform? {
-        let angle = openness * .pi / 2
+    /// `turn` is the angle from `turn(of:opened:)`.
+    func transform(face: Face, x: CGFloat, openness: CGFloat, turn: CGFloat) -> ProjectionTransform? {
+        let angle = openness * .pi / 2 + turn
         let sine = sin(angle), cosine = cos(angle)
         let half = thickness / 2
         // 1 in the middle, fading to 0 one record away. Squaring makes it ease in and out.
@@ -91,6 +108,18 @@ struct ShelfGeometry: Equatable {
         return result
     }
 
+    /// The left and right edge of a face on screen, or nil if it can't be seen.
+    func screenEdges(face: Face, x: CGFloat, openness: CGFloat,
+                     turn: CGFloat) -> ClosedRange<CGFloat>? {
+        guard let place = transform(face: face, x: x, openness: openness, turn: turn) else {
+            return nil
+        }
+        let faceWidth = face == .spine ? thickness : side
+        let left = place.m31 / place.m33
+        let right = (faceWidth * place.m11 + place.m31) / (faceWidth * place.m13 + place.m33)
+        return min(left, right)...max(left, right)
+    }
+
     /// The record under a tap, or nil for an empty gap.
     func record(at point: CGPoint, scroll: CGFloat, opened: Int?, count: Int) -> Int? {
         let x = point.x - width / 2
@@ -103,14 +132,16 @@ struct ShelfGeometry: Equatable {
             .filter { $0 != opened }
             .map { (index: $0, x: position(of: $0, scroll: scroll, opened: opened)) }
             .sorted { abs($0.x) < abs($1.x) }
-        let shrink = eyeDistance / (eyeDistance + side)
 
         for record in nearest {
-            let edges = [record.x - thickness / 2, record.x + thickness / 2]
-            let points = edges + edges.map { $0 * shrink }
-            if let low = points.min(), let high = points.max(), (low...high).contains(x) {
-                return record.index
+            let turn = turn(of: record.index, opened: opened)
+            let isHit = [Face.spine, .left, .right].contains { face in
+                guard let edges = screenEdges(face: face, x: record.x, openness: 0, turn: turn) else {
+                    return false
+                }
+                return edges.contains(point.x)
             }
+            if isHit { return record.index }
         }
 
         // Spines in the middle are thin, so allow a near miss.
