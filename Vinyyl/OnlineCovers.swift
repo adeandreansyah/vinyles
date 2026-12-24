@@ -81,9 +81,10 @@ actor OnlineCovers {
         let results = await Self.results(from: "search", ["term": "\(album.artist) \(album.title)", "entity": "album",
                                                           "limit": "5", "country": country])
         // Better no cover than the wrong one.
-        let title = Self.simple(album.title)
+        let title = Self.simple(album.title), artist = Self.simple(album.artist)
         return results.first { result in
             let other = Self.simple(result.collectionName ?? "")
+            guard Self.simple(result.artistName ?? "").contains(artist) else { return false }
             return !other.isEmpty && (other.hasPrefix(title) || title.hasPrefix(other))
         }?.artworkUrl100
     }
@@ -102,6 +103,7 @@ actor OnlineCovers {
     private struct Result: Decodable {
         let trackId: Int?
         let collectionName: String?
+        let artistName: String?
         let artworkUrl100: String?
     }
 
