@@ -64,6 +64,8 @@ personal details. The pictures of plastic in the assets are fine.
 - Album descriptions come from Wikipedia (`AlbumStories`).
 - `OlderNavigationHelp` (in `AlbumScreen.swift`) brings back swiping back on iOS 18,
   which iOS turns off when a page has its own back button.
+  The swipe has to start right at the edge of the screen, just like Apple's own.
+  A sealed album doesn't swipe back, because that swipe peels it.
 - Xcode picks up new files in `Vinyyl/` by itself. No need to edit the project file.
 
 ## Only for now
@@ -75,7 +77,4 @@ personal details. The pictures of plastic in the assets are fine.
 
 ## Still to do
 
-- Swiping back from an artist page failed in one test on iOS 18. Find out if the
-  app or the test was wrong. The back button works.
-- Look at search and the artist page in Dark Mode.
 - Try playing a song from search that isn't in the library, on the iPhone.
