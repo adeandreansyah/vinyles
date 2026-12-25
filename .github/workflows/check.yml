@@ -1,0 +1,21 @@
+name: Temporary build check
+on: push
+permissions: {contents: read}
+jobs:
+  build:
+    strategy: {fail-fast: false, matrix: {os: [macos-26, macos-15], tests: ["-only-testing:UITests/ShelfTests/testFixes"]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          ruby ci/add.rb; python3 ci/variant.py
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS
+          ID=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
+          set +e
+          xcodebuild test -project Vinyyl.xcodeproj -scheme CI -destination "id=$ID" -parallel-testing-enabled NO ${{ matrix.tests }} CODE_SIGNING_ALLOWED=NO 2>&1 | tee log | grep --line-buffered -E "Test Case|error:|AFTER SWIPE|Testing started|BUILD" | while IFS= read -r l; do echo "$(date +%T) ${l:0:300}"; done; R=${PIPESTATUS[0]}
+          grep -E 'error:|warning: .*Vinyyl/|AFTER SWIPE|Test Case.*(passed|failed)|TEST (SUCC|FAIL)' log | sort -u | cut -c1-1100 | head -48 | python3 -c "import sys;print('::notice::'+'%0A'.join(l.strip().replace('%','%25') for l in sys.stdin))"
+          [ $R = 0 ] || tail -15 log | python3 -c "import sys;print('::notice::TAIL '+'%0A'.join(l.strip().replace('%','%25') for l in sys.stdin))"
+          echo SHOTS; grep -oE 'SHOT [0-9a-z]+ [0-9]+ .*' log || true
+          exit $R
