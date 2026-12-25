@@ -239,7 +239,9 @@ struct ReleaseDetails: View {
                 if let releaseDate = album.releaseDate {
                     Text(releaseDate).style(.body)
                 }
-                Text("\(album.songs.count) \(album.songs.count == 1 ? "song" : "songs"), \(length)").style(.body)
+                if !album.songs.isEmpty {
+                    Text("\(album.songs.count) \(album.songs.count == 1 ? "song" : "songs"), \(length)").style(.body)
+                }
                 if album.extras != nil, let year = album.year {
                     HStack(spacing: Spacing.xs) {
                         Image(systemName: "p.circle")

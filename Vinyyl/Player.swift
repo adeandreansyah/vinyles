@@ -30,14 +30,28 @@ final class Player {
     /// Puts a song on the turntable. It starts when you call `start`.
     func choose(_ song: Song, on album: Album) {
         nowPlaying = NowPlaying(album: album, song: song, isPlaying: true)
-        guard let music, let albumID = album.libraryID else { return }
+        guard let music, !album.isMadeUp else { return }
         startingUntil = .now + 4
-        let items = LibraryReader.items(inAlbum: albumID)
-        let queue = MPMusicPlayerMediaItemQueueDescriptor(itemCollection: MPMediaItemCollection(items: items))
-        queue.startItem = items.first { $0.persistentID == song.libraryID }
         music.shuffleMode = .off
         music.repeatMode = .none
-        music.setQueue(with: queue)
+        if let albumID = album.libraryID {
+            let items = LibraryReader.items(inAlbum: albumID)
+            let queue = MPMusicPlayerMediaItemQueueDescriptor(itemCollection: MPMediaItemCollection(items: items))
+            queue.startItem = items.first { $0.persistentID == song.libraryID }
+            music.setQueue(with: queue)
+        } else {
+            // Not in your library. Your Apple Music subscription streams it.
+            let queue = MPMusicPlayerStoreQueueDescriptor(storeIDs: album.songs.compactMap(\.storeID))
+            queue.startItemID = song.storeID
+            music.setQueue(with: queue)
+        }
+    }
+
+    /// True if this is what the Music app has on.
+    private static func isSame(_ song: Song, _ item: MPMediaItem) -> Bool {
+        if let id = song.libraryID { return id == item.persistentID }
+        // Apple sometimes swaps in the same song with another number.
+        return song.storeID == item.playbackStoreID || Words.simple(song.title) == Words.simple(item.title ?? "")
     }
 
     /// Lowers the needle.
@@ -70,7 +84,7 @@ final class Player {
             music.pause()
             return
         }
-        if music.nowPlayingItem?.persistentID == nowPlaying.song.libraryID {
+        if let item = music.nowPlayingItem, Self.isSame(nowPlaying.song, item) {
             startingUntil = .now + 2
             music.play()
         } else {
@@ -120,7 +134,7 @@ final class Player {
             return
         }
         let id = item.persistentID
-        if let song = nowPlaying.album.songs.first(where: { $0.libraryID == id }) {
+        if let song = nowPlaying.album.songs.first(where: { Self.isSame($0, item) }) {
             nowPlaying.song = song
         } else if let album = library.album(withLibraryID: item.albumPersistentID),
                   let song = album.songs.first(where: { $0.libraryID == id }) {

@@ -3,8 +3,19 @@ import SwiftUI
 /// An album's page. New albums are sealed: peel the strip to open them.
 /// Choosing a song sends the record from its sleeve to the turntable.
 struct AlbumScreen: View {
-    let album: Album
     let player: Player
+    /// A song you picked in search. It starts once the album is open.
+    private let wanted: Song?
+    /// Albums from Apple's catalogue get their songs after the page opens.
+    @State private var album: Album
+    @State private var songProblem: String?
+    @State private var hasPlayedWanted = false
+
+    init(album: Album, player: Player, wanted: Song? = nil) {
+        _album = State(initialValue: album)
+        self.player = player
+        self.wanted = wanted
+    }
 
     @AppStorage("openedAlbums") private var openedAlbums = OpenedAlbums()
     @State private var isJustOpened = false
@@ -55,9 +66,38 @@ struct AlbumScreen: View {
             guard album.extras == nil, let found = await AlbumStories.shared.story(for: album) else { return }
             withAnimation { story = found }
         }
+        .task { await loadSongs() }
+        .task(id: isReadyForWanted) { await playWanted() }
         .onAppear {
             if !isSealed, nowPlaying.album.id == album.id { record = .turntable }
         }
+    }
+
+    // MARK: Coming from search
+
+    private func loadSongs() async {
+        guard album.songs.isEmpty, album.catalogueID != nil else { return }
+        songProblem = nil
+        do {
+            let songs = try await Catalogue.shared.songs(on: album)
+            withAnimation { album.songs = songs }
+            if songs.isEmpty { songProblem = "Apple Music has no songs for this album." }
+        } catch is CancellationError {
+        } catch {
+            songProblem = "The songs didn't load. Check your internet connection."
+        }
+    }
+
+    private var isReadyForWanted: Bool {
+        wanted != nil && !hasPlayedWanted && !isSealed && !album.songs.isEmpty
+    }
+
+    private func playWanted() async {
+        guard isReadyForWanted, let wanted, let song = album.songs.first(where: { $0.isSame(as: wanted) }) else { return }
+        // First lets the page arrive, or the plastic come off.
+        guard (try? await Task.sleep(for: .seconds(0.9))) != nil else { return }
+        hasPlayedWanted = true
+        if record == .sleeve || nowPlaying.song != song || !nowPlaying.isPlaying { play(song) }
     }
 
     private var background: some View {
@@ -138,6 +178,16 @@ struct AlbumScreen: View {
         }
         .padding(.horizontal, Spacing.l)
         .padding(.vertical, Spacing.xl)
+        if let songProblem {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                Text(songProblem).style(.body)
+                Button("Try Again") { Task { await loadSongs() } }
+            }
+            .padding(.horizontal, Spacing.l)
+        } else if album.songs.isEmpty, album.catalogueID != nil {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+        }
         ForEach(album.songs) { song in
             SongRow(song: song, isCurrent: record != .sleeve && nowPlaying.song == song,
                     quietText: colors.quietText) {
@@ -280,7 +330,7 @@ private struct TopBar: ViewModifier {
 
 /// iOS 18 turns off swiping back when a page has its own back button. This turns
 /// it on again. (iOS picks a clock color that suits the page by itself.)
-private struct OlderNavigationHelp: UIViewControllerRepresentable {
+struct OlderNavigationHelp: UIViewControllerRepresentable {
     let canSwipeBack: Bool
 
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
@@ -315,7 +365,7 @@ private struct OlderNavigationHelp: UIViewControllerRepresentable {
 }
 
 /// The icon of a button at the top of the page, in a glass-like circle.
-private struct TopButtonIcon: View {
+struct TopButtonIcon: View {
     let symbol: String
     @Environment(\.colorScheme) private var colorScheme
 

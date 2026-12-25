@@ -30,16 +30,19 @@ actor OnlineCovers {
 
     /// The cover, or the reason why there is none.
     func cover(for album: Album, side: Int) async -> CoverResult {
+        if let address = album.coverAddress { return await Self.picture(at: address, side: side) }
         guard let id = album.libraryID else { return .missing("no library number") }
-        let address: String
         switch await self.address(for: album, id: id) {
-        case .success(let found): address = found
+        case .success(let address): return await Self.picture(at: address, side: side)
         case .failure(let problem): return .missing(problem.text)
         }
+    }
+
+    private static func picture(at address: String, side: Int) async -> CoverResult {
         // The address ends in the size, such as "100x100bb.jpg".
         let sized = address.replacingOccurrences(of: "100x100", with: "\(side)x\(side)")
         guard let url = URL(string: sized) else { return .missing("bad address") }
-        switch await Self.data(from: url) {
+        switch await data(from: url) {
         case .success(let data):
             guard let image = UIImage(data: data) else { return .missing("unreadable picture") }
             return .found(image)
@@ -119,7 +122,8 @@ actor OnlineCovers {
         }
     }
 
-    private static var countries: [String] {
+    /// Where to look: your own country, then the US.
+    static var countries: [String] {
         // Some iPhones are set to a region like "001", the whole world. Apple refuses those.
         guard let own = Locale.current.region?.identifier, own != "US",
               own.count == 2, own.allSatisfy(\.isLetter) else { return ["US"] }

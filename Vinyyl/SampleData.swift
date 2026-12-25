@@ -17,6 +17,11 @@ struct Album: Identifiable, Hashable {
     var libraryID: UInt64?
     /// The number of one of its songs in Apple's catalogue, to find the cover online.
     var storeID: String?
+    /// Its own number in Apple's catalogue, for albums found by searching.
+    var catalogueID: Int?
+    /// Where its cover is, for albums found by searching.
+    var coverAddress: String?
+    var songCount: Int?
     /// True if you have listened to any of its songs in Apple Music.
     var hasBeenPlayed = false
 
@@ -48,6 +53,9 @@ struct Album: Identifiable, Hashable {
         case pinkMarble
     }
 
+    /// Made up for the simulator. Its cover can only come from Assets.
+    var isMadeUp: Bool { libraryID == nil && catalogueID == nil }
+
     /// Add an image with this name to Assets to replace the stand-in cover.
     var coverImageName: String { "cover-\(id)" }
     /// Add an image with this name to Assets to give the album its own vinyl.
@@ -63,6 +71,14 @@ struct Song: Identifiable, Hashable {
     let seconds: Int
     /// Its number in your Apple Music library.
     var libraryID: UInt64?
+    /// Its number in Apple's catalogue, for songs found by searching.
+    var storeID: String?
+
+    func isSame(as other: Song) -> Bool {
+        if let libraryID, libraryID == other.libraryID { return true }
+        if let storeID, storeID == other.storeID { return true }
+        return Words.simple(title) == Words.simple(other.title)
+    }
 
     /// For an album without songs.
     static let none = Song(id: 0, title: "No song", isExplicit: false, seconds: 0)

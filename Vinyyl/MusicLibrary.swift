@@ -86,6 +86,34 @@ final class MusicLibrary {
         return full
     }
 
+    /// What you own that fits the search.
+    func matches(for text: String) async -> LibraryMatches {
+        let words = Words(text), albums = albums
+        var result = LibraryMatches()
+        // Titles first, then other albums by a matching artist.
+        result.albums = albums.filter { words.match($0.title) }
+            + albums.filter { !words.match($0.title) && words.match("\($0.title) \($0.artist)") }
+        if usesSamples {
+            result.songs = albums.flatMap { album in
+                album.songs.filter { words.match($0.title) }
+                    .map { FoundSong(song: $0, artist: $0.guest ?? album.artist, album: album) }
+            }
+        } else {
+            result.songs = await Task.detached(priority: .userInitiated) {
+                LibraryReader.songs(matching: words, text: text, on: albums)
+            }.value
+        }
+        return result
+    }
+
+    /// Finds the album page to open. Your own copy is used if it has the song.
+    func album(for found: FoundSong) -> Album {
+        guard found.album.libraryID == nil,
+              let own = albums.first(where: { $0.isSame(as: found.album) }).map(withSongs),
+              own.songs.contains(where: { $0.isSame(as: found.song) }) else { return withSongs(found.album) }
+        return own
+    }
+
     func album(withLibraryID id: UInt64) -> Album? {
         albums.first { $0.libraryID == id }.map(withSongs)
     }
@@ -102,8 +130,29 @@ final class MusicLibrary {
 /// Reads albums and songs with Apple's MediaPlayer. Safe to use in the background.
 enum LibraryReader {
     static func albums() -> [Album] {
-        let found = (MPMediaQuery.albums().collections ?? []).compactMap(\.representativeItem)
-        return found.sorted { $0.dateAdded > $1.dateAdded }.map(album)
+        let found = (MPMediaQuery.albums().collections ?? []).compactMap { albumSongs in
+            albumSongs.representativeItem.map { (item: $0, count: albumSongs.count) }
+        }
+        return found.sorted { $0.item.dateAdded > $1.item.dateAdded }.map { album($0.item, songCount: $0.count) }
+    }
+
+    /// Your songs with this in their title. At most 20.
+    static func songs(matching words: Words, text query: String, on albums: [Album]) -> [FoundSong] {
+        let songs = MPMediaQuery.songs()
+        // Lets the iPhone narrow it down first, which is much faster.
+        let first = query.split(separator: " ").first.map(String.init) ?? query
+        songs.addFilterPredicate(MPMediaPropertyPredicate(value: first, forProperty: MPMediaItemPropertyTitle,
+                                                          comparisonType: .contains))
+        let known = Dictionary(albums.compactMap { album in album.libraryID.map { ($0, album) } },
+                               uniquingKeysWith: { first, _ in first })
+        return (songs.items ?? []).lazy
+            .filter { words.match($0.title ?? "") }
+            .compactMap { item in
+                guard let album = known[item.albumPersistentID] else { return nil }
+                return FoundSong(song: song(item, position: item.albumTrackNumber, on: album),
+                                 artist: text(item.artist) ?? album.artist, album: album)
+            }
+            .prefix(20).map { $0 }
     }
 
     /// The songs of one album, in order.
@@ -125,13 +174,14 @@ enum LibraryReader {
         return .found(image)
     }
 
-    private static func album(_ item: MPMediaItem) -> Album {
+    private static func album(_ item: MPMediaItem, songCount: Int) -> Album {
         let grey = [Color(white: 0.72), Color(white: 0.5)]
         var album = Album(id: Int(truncatingIfNeeded: item.albumPersistentID),
                           title: text(item.albumTitle) ?? "Unknown Album",
                           artist: text(item.albumArtist) ?? text(item.artist) ?? "Unknown Artist",
                           songs: [], colors: grey)
         album.libraryID = item.albumPersistentID
+        album.songCount = songCount
         // Music you added yourself has no number, or 0.
         album.storeID = text(item.playbackStoreID).flatMap { $0 == "0" ? nil : $0 }
         album.genre = text(item.genre)

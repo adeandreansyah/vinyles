@@ -77,7 +77,7 @@ struct RecordDisc: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size.width
-            if album.libraryID == nil, let image = UIImage(named: album.vinylImageName) {
+            if album.isMadeUp, let image = UIImage(named: album.vinylImageName) {
                 turning {
                     Image(uiImage: image)
                         .resizable()

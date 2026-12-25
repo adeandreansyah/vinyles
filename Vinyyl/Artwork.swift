@@ -15,6 +15,8 @@ final class Artwork {
 @MainActor
 enum ArtworkStore {
     enum Size: CGFloat {
+        /// For lists.
+        case small = 200
         /// For the shelf and the grid.
         case regular = 600
         /// For the album page.
@@ -36,7 +38,7 @@ enum ArtworkStore {
     }
 
     static func load(_ album: Album, size: Size) async {
-        guard let libraryID = album.libraryID else { return }
+        guard !album.isMadeUp else { return }
         let artwork = artwork(for: album)
         keep(album.id)
         guard artwork.image == nil || artwork.side < size.rawValue else { return }
@@ -45,16 +47,16 @@ enum ArtworkStore {
             await current.task.value
             return
         }
-        let task = Task { await find(album, libraryID: libraryID, size: size, for: artwork) }
+        let task = Task { await find(album, size: size, for: artwork) }
         loading[album.id] = (size, task)
         await task.value
         if loading[album.id]?.task == task { loading[album.id] = nil }
     }
 
-    private static func find(_ album: Album, libraryID: UInt64, size: Size, for artwork: Artwork) async {
+    private static func find(_ album: Album, size: Size, for artwork: Artwork) async {
         for attempt in 0..<3 {
             if attempt > 0 { try? await Task.sleep(for: .seconds(attempt * 4)) }
-            switch await firstCover(for: album, libraryID: libraryID, side: size.rawValue) {
+            switch await firstCover(for: album, side: size.rawValue) {
             case .missing:
                 continue
             case .found(let image):
@@ -78,7 +80,10 @@ enum ArtworkStore {
     private static let phoneQueue = DispatchQueue(label: "phone-covers", qos: .userInitiated)
 
     /// Asks the iPhone and Apple's catalogue at the same time. The first cover wins.
-    private static func firstCover(for album: Album, libraryID: UInt64, side: CGFloat) async -> CoverResult {
+    private static func firstCover(for album: Album, side: CGFloat) async -> CoverResult {
+        guard let libraryID = album.libraryID else {
+            return await OnlineCovers.shared.cover(for: album, side: Int(side))
+        }
         let (answers, answer) = AsyncStream.makeStream(of: (source: String, result: CoverResult).self)
         phoneQueue.async {
             answer.yield(("iPhone", LibraryReader.cover(ofAlbum: libraryID, side: side)))

@@ -24,7 +24,7 @@ struct CoverArt: View {
     }
 
     private var image: UIImage? {
-        album.libraryID == nil ? UIImage(named: album.coverImageName) : ArtworkStore.artwork(for: album).image
+        album.isMadeUp ? UIImage(named: album.coverImageName) : ArtworkStore.artwork(for: album).image
     }
 
     private var standIn: some View {

@@ -5,7 +5,7 @@ extension Album {
     @MainActor
     var mainColor: Color {
         // Grey until the real cover has loaded.
-        if libraryID != nil { return ArtworkStore.artwork(for: self).color ?? colors.last ?? .gray }
+        if !isMadeUp { return ArtworkStore.artwork(for: self).color ?? colors.last ?? .gray }
         if let known = MainColorCache.colors[id] { return known }
         let color = UIImage(named: coverImageName)?.mainColor() ?? colors.last ?? .gray
         MainColorCache.colors[id] = color

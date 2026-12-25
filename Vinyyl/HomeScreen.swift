@@ -8,21 +8,47 @@ struct HomeScreen: View {
 
     /// Remembered between launches.
     @AppStorage("albumLayout") private var layout = AlbumLayout.shelf
-    /// The album whose page is open.
-    @State private var openAlbum: Album?
+    /// The pages that are open, on top of each other.
+    @State private var pages: [Page] = []
+    @State private var search: SearchModel
 
     @State private var openShelf: Shelf?
     @State private var isDrawerOpen = false
     @State private var homeHeight: CGFloat = 0
     @State private var scrollPosition = ScrollPosition()
 
+    private enum Page: Hashable {
+        /// An album, and the song to start with if you picked one.
+        case album(Album, Song?)
+        case artist(Artist)
+    }
+
+    init(library: MusicLibrary, player: Player) {
+        self.library = library
+        self.player = player
+        _search = State(initialValue: SearchModel(library: library))
+    }
+
     var body: some View {
-        NavigationStack {
-            home
-                .toolbarVisibility(.hidden, for: .navigationBar)
-                .navigationDestination(item: $openAlbum) { album in
-                    AlbumScreen(album: album, player: player)
+        NavigationStack(path: $pages) {
+            ZStack {
+                home
+                    .accessibilityHidden(search.isOpen)
+                if search.isOpen {
+                    SearchScreen(search: search, open: open)
+                        .transition(.opacity)
                 }
+            }
+            .overlay(alignment: .bottom) { BottomBar(search: search) }
+            .toolbarVisibility(.hidden, for: .navigationBar)
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .album(let album, let song):
+                    AlbumScreen(album: album, player: player, wanted: song)
+                case .artist(let artist):
+                    ArtistScreen(artist: artist, library: library, open: open)
+                }
+            }
         }
         .alert("Can't Play This Song", isPresented: hasProblem) {} message: {
             Text(player.problem ?? "")
@@ -34,7 +60,16 @@ struct HomeScreen: View {
     }
 
     private func open(_ album: Album) {
-        openAlbum = library.withSongs(album)
+        pages.append(.album(library.withSongs(album), nil))
+    }
+
+    private func open(_ hit: SearchHit) {
+        search.hideKeyboard()
+        switch hit {
+        case .album(let album): open(album)
+        case .artist(let artist): pages.append(.artist(artist))
+        case .song(let found): pages.append(.album(library.album(for: found), found.song))
+        }
     }
 
     private var home: some View {
@@ -47,7 +82,8 @@ struct HomeScreen: View {
             ))
         }
         .background(Color(.systemBackground))
-        .overlay(alignment: .bottom) { BottomBar() }
+        // Stays put behind the search page when the keyboard comes up.
+        .ignoresSafeArea(.keyboard)
     }
 
     private func page(_ drawer: DrawerGeometry) -> some View {
