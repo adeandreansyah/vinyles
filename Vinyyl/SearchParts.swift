@@ -60,7 +60,7 @@ struct WordsRow: View {
                 Image(systemName: symbol)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .frame(width: 24)
+                    .frame(width: 48) // As wide as the pictures below, so all text lines up.
                     .accessibilityHidden(true)
                 label
                     .lineLimit(1)
@@ -332,7 +332,8 @@ struct AlbumRow: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: Spacing.xl) {
+            // Not lazy: the tallest card sets the height, so no cover has to shrink.
+            HStack(alignment: .top, spacing: Spacing.xl) {
                 ForEach(albums) { album in
                     AlbumCard(album: album) { open(album) }
                         .frame(width: min(width, 220))

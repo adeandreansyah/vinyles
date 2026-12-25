@@ -98,12 +98,12 @@ struct SearchResults: Equatable {
         }
         for artist in catalogue.artists {
             var artist = artist
-            artist.album = library.albums.first { Words.simple($0.artist) == artist.id }
+            artist.album = library.albums.first { !$0.isMadeUp && Words.simple($0.artist) == artist.id }
                 ?? known.first { Words.simple($0.artist) == artist.id } ?? artist.album
             add(artist)
         }
         for album in library.albums where words.match(album.artist) {
-            add(Artist(name: album.artist, genre: album.genre, album: album))
+            add(Artist(name: album.artist, genre: album.genre, album: album.isMadeUp ? nil : album))
         }
         artists = people.enumerated().sorted {
             (songsByArtist[$1.element.id] ?? 0, $0.offset) < (songsByArtist[$0.element.id] ?? 0, $1.offset)
